@@ -6,9 +6,9 @@
       {
         "user_profile": {
           "info": {
-            "uid": 1,
-            "uname": "<redacted-up-user>",
-            "face": "<redacted-face-url>"
+            "uid": 1000001,
+            "uname": "sanitized-user",
+            "face": "https://example.invalid/avatar.png"
           }
         }
       }

@@ -7,9 +7,9 @@
     "count": 0,
     "close_space_medal": 0,
     "only_show_wearing": 0,
-    "name": "sanitized user",
+    "name": "sanitized-user",
     "icon": "https://example.invalid/face.jpg",
-    "uid": 2,
+    "uid": 1000001,
     "level": 6
   }
 }

@@ -4,14 +4,14 @@
   "data": {
     "id": 1052622027,
     "fid": 1052622027,
-    "mid": 686127,
+    "mid": 1000001,
     "attr": 0,
     "title": "<redacted>",
     "cover": "https://example.invalid/cover.jpg",
     "upper": {
-      "mid": 686127,
+      "mid": 1000001,
       "name": "<redacted>",
-      "face": "https://example.invalid/face.jpg",
+      "face": "https://example.invalid/avatar.png",
       "followed": false,
       "vip_type": 0,
       "vip_statue": 0

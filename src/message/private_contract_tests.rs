@@ -321,9 +321,8 @@ async fn live_private_send_requires_explicit_target_and_gate() -> BpiResult<()> 
     let params = MessageSendParams::text(receiver, text)?;
     let path = std::env::var("BPI_ACCOUNT_FILE").unwrap_or_else(|_| "account.toml".into());
     let profile = std::env::var("BPI_ACCOUNT_PROFILE").unwrap_or_else(|_| "vip".into());
-    let account = crate::probe::account::RawProbeConfig::load(path)?
-        .account(&profile)?
-        .ok_or_else(BpiError::auth_required)?;
+    let account =
+        crate::Account::load_profile_from_path(path, crate::AccountProfile::parse(&profile)?)?;
     let client = BpiClient::builder().account(account).build()?;
     let result = client.message().send(params).await?;
     assert!(result.msg_key.is_some_and(|key| key > 0));

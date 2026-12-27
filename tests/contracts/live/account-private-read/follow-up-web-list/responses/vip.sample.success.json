@@ -12,7 +12,7 @@
         "area_v2_parent_name": "sample-category",
         "broadcast_type": 0,
         "cover_from_user": "https://example.invalid/cover.jpg",
-        "face": "https://example.invalid/face.jpg",
+        "face": "https://example.invalid/avatar.png",
         "hidden_till": "0000-00-00 00:00:00",
         "is_encrypt": false,
         "keyframe": "https://example.invalid/keyframe.jpg",
@@ -21,7 +21,7 @@
         "live_status": 1,
         "live_time": 15448,
         "lock_till": "0000-00-00 00:00:00",
-        "nickname": "sample-anchor",
+        "nickname": "sanitized-user",
         "online": 1,
         "room_id": 100001,
         "roomid": 100001,
@@ -30,8 +30,8 @@
         "tag_name": "",
         "tags": "",
         "title": "sample live",
-        "uid": 100002,
-        "uname": "sample-anchor"
+        "uid": 1000001,
+        "uname": "sanitized-user"
       }
     ],
     "not_living_num": 0,
@@ -45,7 +45,7 @@
         "area_v2_parent_name": "sample-category",
         "broadcast_type": 0,
         "cover_from_user": "https://example.invalid/cover.jpg",
-        "face": "https://example.invalid/face.jpg",
+        "face": "https://example.invalid/avatar.png",
         "hidden_till": "0000-00-00 00:00:00",
         "is_encrypt": false,
         "keyframe": "https://example.invalid/keyframe.jpg",
@@ -54,7 +54,7 @@
         "live_status": 1,
         "live_time": 15448,
         "lock_till": "0000-00-00 00:00:00",
-        "nickname": "sample-anchor",
+        "nickname": "sanitized-user",
         "online": 1,
         "room_id": 100001,
         "roomid": 100001,
@@ -63,8 +63,8 @@
         "tag_name": "",
         "tags": "",
         "title": "sample live",
-        "uid": 100002,
-        "uname": "sample-anchor"
+        "uid": 1000001,
+        "uname": "sanitized-user"
       }
     ]
   },

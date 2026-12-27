@@ -1,4 +1,4 @@
-use crate::{ApiEnvelope, BilibiliRequest, BpiClient, BpiError, BpiResult};
+use crate::{BilibiliRequest, BpiClient, BpiResult};
 
 use super::login_action::captcha::{GeetestData, GenerateCaptcha};
 use super::login_action::qr::{CheckQrCodeStatusData, GenerateQrCodeData};
@@ -155,7 +155,6 @@ impl<'a> LoginClient<'a> {
     pub async fn notice(&self, params: LoginNoticeParams) -> BpiResult<LoginNoticeData> {
         self.client
             .get(NOTICE_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("login.notice")
             .await
@@ -165,7 +164,6 @@ impl<'a> LoginClient<'a> {
     pub async fn log(&self, params: LoginLogParams) -> BpiResult<LoginLogData> {
         self.client
             .get(LOG_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("login.log")
             .await
@@ -176,7 +174,6 @@ impl<'a> LoginClient<'a> {
         let data: GeetestData = self
             .client
             .get(CAPTCHA_GENERATE_ENDPOINT)
-            .with_bilibili_headers()
             .query(&[("source", CAPTCHA_SOURCE)])
             .send_bpi_payload("login.captcha_generate")
             .await?;
@@ -193,30 +190,24 @@ impl<'a> LoginClient<'a> {
     pub async fn qr_generate(&self) -> BpiResult<GenerateQrCodeData> {
         self.client
             .get(QR_GENERATE_ENDPOINT)
-            .with_bilibili_headers()
             .send_bpi_payload("login.qr_generate")
             .await
     }
 
     /// 轮询 QR 登录状态。
     pub async fn qr_poll(&self, params: LoginQrPollParams) -> BpiResult<CheckQrCodeStatusData> {
-        let response = self
+        let request = self
             .client
             .get(QR_POLL_ENDPOINT)
-            .with_bilibili_headers()
-            .query(&params.query_pairs())
-            .send()
-            .await?;
-
-        let cookies: Vec<(String, String)> = response
+            .query(&params.query_pairs());
+        let response = crate::transport::ReqwestTransport::send_checked(request).await?;
+        let cookies = response
             .cookies()
             .map(|cookie| (cookie.name().to_string(), cookie.value().to_string()))
             .collect();
-        let envelope: ApiEnvelope<CheckQrCodeStatusData> = response
-            .json()
-            .await
-            .map_err(|err| BpiError::parse(err.to_string()))?;
-        let mut data = envelope.into_data()?;
+        let mut data: CheckQrCodeStatusData = crate::protocol::Receipt::Standard
+            .envelope(&response.bytes().await?)?
+            .into_payload()?;
 
         if data.code == 0 {
             data.cookies = cookies;

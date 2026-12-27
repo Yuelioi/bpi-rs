@@ -10,9 +10,9 @@
     },
     "result": [
       {
-        "mid": 1,
+        "mid": 1000001,
         "name": "<redacted>",
-        "avatar": "https://example.invalid/avatar.jpg",
+        "avatar": "https://example.invalid/avatar.png",
         "originalThirdCoin": 1.0,
         "brokerage": 1.0,
         "remark": "Web",

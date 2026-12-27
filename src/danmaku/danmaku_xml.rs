@@ -39,7 +39,7 @@ pub struct Danmaku {
 
 impl Danmaku {
     /// 解析 p 属性并返回 DanmakuMeta
-    pub fn parse_p(&mut self) -> Result<(), BpiError> {
+    pub fn parse_p(&mut self) -> BpiResult<()> {
         let parts: Vec<&str> = self.p_value.split(',').collect();
         if parts.len() < 9 {
             return Err(BpiError::parse("解析xml失败 弹幕参数不足9"));
@@ -104,7 +104,8 @@ impl DanmakuXmlListParams {
     }
 }
 
-pub(crate) fn parse_deflate_danmaku_xml(bytes: &[u8]) -> BpiResult<DanmakuXml> {
+/// 解析以 DEFLATE 压缩的 XML 弹幕响应。
+pub fn parse_deflate_danmaku_xml(bytes: &[u8]) -> BpiResult<DanmakuXml> {
     let mut decoder = DeflateDecoder::new(bytes);
     let mut xml = String::new();
     decoder

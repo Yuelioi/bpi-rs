@@ -163,7 +163,6 @@ impl<'a> UserClient<'a> {
     ) -> BpiResult<UserBangumiFollowList> {
         self.client
             .get(BANGUMI_FOLLOW_LIST_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("user.bangumi_follow_list")
             .await
@@ -173,7 +172,6 @@ impl<'a> UserClient<'a> {
     pub async fn followings(&self, params: UserFollowingsParams) -> BpiResult<UserFollowings> {
         self.client
             .get(FOLLOWINGS_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("user.followings")
             .await
@@ -183,7 +181,6 @@ impl<'a> UserClient<'a> {
     pub async fn followers(&self, params: UserFollowersParams) -> BpiResult<UserFollowers> {
         self.client
             .get(FOLLOWERS_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("user.followers")
             .await
@@ -193,7 +190,6 @@ impl<'a> UserClient<'a> {
     pub async fn follow_tags(&self) -> BpiResult<Vec<UserFollowTag>> {
         self.client
             .get(FOLLOW_TAGS_ENDPOINT)
-            .with_bilibili_headers()
             .send_bpi_payload("user.follow_tags")
             .await
     }
@@ -202,7 +198,6 @@ impl<'a> UserClient<'a> {
     pub async fn medal_wall(&self, params: UserMedalWallParams) -> BpiResult<UserMedalWall> {
         self.client
             .get(MEDAL_WALL_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("user.medal_wall")
             .await
@@ -806,11 +801,11 @@ mod tests {
         assert_eq!(card.card.mid.get(), 2);
         assert_eq!(cards.len(), 1);
         assert_eq!(infos.len(), 1);
-        assert_eq!(medal_wall.uid.get(), 2);
+        assert_eq!(medal_wall.uid.get(), 1_000_001);
         assert_eq!(name_to_uid.uid_list.len(), 1);
         assert_eq!(nav_stat.channel.master, 0);
         assert_eq!(relation_stat.mid.get(), 2);
-        assert_eq!(space_info.mid.get(), 2);
+        assert_eq!(space_info.mid.get(), 1_000_001);
         assert_eq!(space_notice.content, "sanitized notice");
         assert_eq!(up_stat.likes, 1);
         assert!(uploaded_videos.list.videos.is_empty());

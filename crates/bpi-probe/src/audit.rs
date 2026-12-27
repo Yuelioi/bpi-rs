@@ -3,9 +3,9 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::probe::contract::ApiContract;
-use crate::probe::endpoint_contract::{ApiRisk, ContractStatus, EndpointContract};
-use crate::probe::flow::ProbeFlow;
+use crate::contract::ApiContract;
+use crate::endpoint_contract::{ApiRisk, ContractStatus, EndpointContract};
+use crate::flow::ProbeFlow;
 use crate::{BpiError, BpiResult};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

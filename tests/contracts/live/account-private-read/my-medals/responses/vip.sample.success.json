@@ -19,10 +19,10 @@
         "next_intimacy": 26,
         "roomid": 100001,
         "status": 0,
-        "target_id": 100002,
+        "target_id": 1000001,
         "target_name": "sample-anchor",
         "today_feed": 0,
-        "uname": "sample-anchor"
+        "uname": "sanitized-user"
       }
     ],
     "page_info": {

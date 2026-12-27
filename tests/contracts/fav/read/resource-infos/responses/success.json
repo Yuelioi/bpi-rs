@@ -11,9 +11,9 @@
       "page": 1,
       "duration": 1,
       "upper": {
-        "mid": 686127,
+        "mid": 1000001,
         "name": "<redacted>",
-        "face": "https://example.invalid/upper-face.jpg"
+        "face": "https://example.invalid/avatar.png"
       },
       "attr": 0,
       "cnt_info": {

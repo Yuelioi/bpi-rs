@@ -221,7 +221,6 @@ impl<'a> VideoClient<'a> {
     ) -> BpiResult<VideoCoinStatusData> {
         self.client
             .get(COIN_STATUS_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("video.coin_status")
             .await
@@ -229,11 +228,11 @@ impl<'a> VideoClient<'a> {
 
     /// 点赞或取消点赞视频，并返回可选的标准 payload 结果。
     pub async fn like(&self, params: VideoLikeParams) -> BpiResult<Option<serde_json::Value>> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
 
-        self.client
+        session
             .post(LIKE_ENDPOINT)
-            .with_bilibili_headers()
             .form(&params.form_pairs(&csrf))
             .send_bpi_optional_payload("video.like")
             .await
@@ -244,11 +243,11 @@ impl<'a> VideoClient<'a> {
     /// Bilibili 的 Web endpoint 需要包含 `buvid3` 的正常登录 cookie 集合；
     /// 即使存在 `SESSDATA` 和 `bili_jct`，缺少它的账号也可能触发风控。
     pub async fn coin(&self, params: VideoCoinParams) -> BpiResult<CoinData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
 
-        self.client
+        session
             .post(COIN_ENDPOINT)
-            .with_bilibili_headers()
             .form(&params.form_pairs(&csrf))
             .send_bpi_payload("video.coin")
             .await
@@ -256,11 +255,11 @@ impl<'a> VideoClient<'a> {
 
     /// 将视频添加到收藏夹，或从收藏夹中移除。
     pub async fn favorite(&self, params: VideoFavoriteParams) -> BpiResult<FavoriteData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
 
-        self.client
+        session
             .post(FAVORITE_ENDPOINT)
-            .with_bilibili_headers()
             .form(&params.form_pairs(&csrf))
             .send_bpi_payload("video.favorite")
             .await

@@ -4,9 +4,9 @@ use reqwest::{Client, RequestBuilder};
 
 use crate::{BpiError, BpiResult};
 
-use super::{RequestMetadata, ResponseMetadata, TransportResponse};
+use super::{ResponseMetadata, TransportResponse};
 
-/// endpoint 模块迁移期间使用的基于 reqwest 的 transport 占位类型。
+/// 复用一个连接池，统一检查 HTTP 状态。业务响应由协议层处理。
 #[derive(Debug, Clone)]
 pub struct ReqwestTransport {
     client: Client,
@@ -21,42 +21,37 @@ impl ReqwestTransport {
         &self.client
     }
 
+    /// 需要 Cookie 等响应头的登录接口也使用相同的 HTTP 状态与错误处理。
+    pub(crate) async fn send_checked(builder: RequestBuilder) -> BpiResult<reqwest::Response> {
+        let response = builder.send().await?;
+        if !response.status().is_success() {
+            return Err(BpiError::http(response.status().as_u16()));
+        }
+        Ok(response)
+    }
+
+    /// 私密请求不得把路径、临时签名、文件名或正文传给日志。
+    #[cfg(feature = "creativecenter")]
+    pub(crate) async fn send_private(builder: RequestBuilder) -> BpiResult<bytes::Bytes> {
+        Ok(Self::send_checked(builder).await?.bytes().await?)
+    }
+
     pub async fn send_request_builder(
         builder: RequestBuilder,
         endpoint: &str,
     ) -> BpiResult<TransportResponse> {
-        let request_metadata = RequestMetadata::from_builder(&builder, endpoint);
-        if let Some(metadata) = &request_metadata {
-            tracing::info!(
-                endpoint = metadata.endpoint.as_str(),
-                method = %metadata.method,
-                url = metadata.sanitized_url.as_str(),
-                "sending Bilibili request"
-            );
-        } else {
-            tracing::info!(endpoint, "sending Bilibili request");
-        }
-
+        // 不克隆含表单或上传流的请求，也不保留地址、查询串和请求头。
+        tracing::info!(endpoint, "发送请求");
         let start = Instant::now();
-        let response = builder.send().await.map_err(BpiError::from)?;
+        let response = Self::send_checked(builder).await?;
         let status = response.status();
-
-        if !status.is_success() {
-            tracing::error!(
-                endpoint,
-                status = status.as_u16(),
-                "Bilibili request returned HTTP error"
-            );
-            return Err(BpiError::http(status.as_u16()));
-        }
-
-        let body = response.bytes().await.map_err(BpiError::from)?;
+        let body = response.bytes().await?;
         let duration = start.elapsed();
         tracing::info!(
             endpoint,
             status = status.as_u16(),
             duration_ms = duration.as_millis(),
-            "Bilibili request completed"
+            "已收到 HTTP 响应"
         );
 
         Ok(TransportResponse {

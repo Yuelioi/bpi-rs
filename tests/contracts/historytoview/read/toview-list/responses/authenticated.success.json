@@ -33,8 +33,8 @@
         "left_text": "<redacted>",
         "long_title": "",
         "owner": {
-          "face": "https://example.invalid/face.jpg",
-          "mid": 1,
+          "face": "https://example.invalid/avatar.png",
+          "mid": 1000001,
           "name": "<redacted>"
         },
         "page": {

@@ -40,7 +40,8 @@ fn draft_writes_never_use_submission_routes() -> BpiResult<()> {
         (ADD, "/x/vupre/web/draft/add"),
         (UPDATE, "/x/vupre/web/draft/update"),
     ] {
-        let req = client.draft_post(url, &body)?.build()?;
+        let req =
+            CreativeCenterClient::draft_post(&client.client.session(), url, &body)?.build()?;
         assert_eq!(req.url().path(), path);
         assert_eq!(req.method(), reqwest::Method::POST);
         assert!(

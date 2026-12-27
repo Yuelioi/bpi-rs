@@ -10,26 +10,26 @@ tasks:
 
   fmt_check:
     cmds:
-      - cargo fmt --check
+      - cargo fmt --all --check
 
   test_compile:
     desc: Compile all library tests without running legacy live tests.
     cmds:
-      - cargo test --all-features --lib --no-run
+      - cargo test --workspace --all-features --locked --lib --no-run
 
   test_offline:
     desc: Run default offline library tests.
     cmds:
-      - cargo test --all-features --lib
+      - cargo test --workspace --all-features --locked --lib --tests
 
   check_all:
     desc: Safe default checks for the migration baseline.
     cmds:
-      - cargo fmt --check
-      - cargo clippy --all-targets --all-features --locked -- -D warnings
-      - cargo check --all-features
-      - cargo test --all-features
-      - cargo test --doc
+      - cargo fmt --all --check
+      - cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - cargo check --workspace --all-features --locked
+      - cargo test --workspace --all-features --locked
+      - cargo test --workspace --doc --locked
       - cargo check --examples --all-features
       - cargo check --no-default-features --lib
 
@@ -37,6 +37,9 @@ tasks:
     desc: Run the same checks as GitHub Actions CI.
     cmds:
       - task: check_all
+      - task: check_feature_matrix
+      - task: probe_sanitize_audit
+      - task: probe_contract_audit
 
   pre_commit:
     desc: Run CI-equivalent checks plus Git patch whitespace checks before committing.
@@ -53,72 +56,45 @@ tasks:
   probe_fields:
     desc: Print field path statistics for committed contract JSON files.
     cmds:
-      - cargo run --bin bpi-probe -- fields tests/contracts
+      - cargo run -p bpi-probe --bin bpi-probe -- fields tests/contracts
 
   probe_sanitize_audit:
     desc: Check committed response fixtures for high-confidence sensitive fields.
     cmds:
-      - cargo run --bin bpi-probe -- sanitize-audit tests/contracts
+      - cargo run -p bpi-probe --bin bpi-probe -- sanitize-audit tests/contracts
 
   probe_contract_audit:
     desc: Check committed contract structure and v2 metadata migration status.
     cmds:
-      - cargo run --bin bpi-probe -- contract-audit tests/contracts
+      - cargo run -p bpi-probe --bin bpi-probe -- contract-audit tests/contracts
 
   probe_read_only:
     desc: Run all read-only promoted contracts against anonymous, normal, and vip profiles.
     env:
       BPI_PROBE: '1'
     cmds:
-      - cargo run --all-features --bin bpi-probe -- batch-run tests/contracts --account account.toml --profiles anonymous,normal,vip --pages 10 --read-only --output target/bpi-probe-runs/read-only
+      - cargo run -p bpi-probe --bin bpi-probe -- batch-run tests/contracts --account account.toml --profiles anonymous,normal,vip --pages 10 --read-only --output target/bpi-probe-runs/read-only
 
   api_doc:
     desc: Generate the AI-friendly API index from contracts and Rust source.
     cmds:
-      - cargo run --all-features --bin bpi-probe -- api-doc tests/contracts --output docs/api-index.md
+      - cargo run -p bpi-probe --bin bpi-probe -- api-doc tests/contracts --output docs/api-index.md
 
   contract_test:
     desc: Run the unified offline contract runner.
     cmds:
-      - cargo test --all-features --test contract_runner
+      - cargo test -p bpi-probe --locked --test contract_runner -- --nocapture
 
   check_feature_matrix:
     desc: Check that no-default and single-feature library builds stay healthy.
     cmds:
-      - cargo check --no-default-features --lib
-      - cargo check --no-default-features --bin bpi-probe
-      - cargo check --no-default-features --lib --features activity
-      - cargo check --no-default-features --lib --features article
-      - cargo check --no-default-features --lib --features audio
-      - cargo check --no-default-features --lib --features bangumi
-      - cargo check --no-default-features --lib --features cheese
-      - cargo check --no-default-features --lib --features clientinfo
-      - cargo check --no-default-features --lib --features comment
-      - cargo check --no-default-features --lib --features creativecenter
-      - cargo check --no-default-features --lib --features danmaku
-      - cargo check --no-default-features --lib --features dynamic
-      - cargo check --no-default-features --lib --features electric
-      - cargo check --no-default-features --lib --features fav
-      - cargo check --no-default-features --lib --features historytoview
-      - cargo check --no-default-features --lib --features live
-      - cargo check --no-default-features --lib --features login
-      - cargo check --no-default-features --lib --features manga
-      - cargo check --no-default-features --lib --features message
-      - cargo check --no-default-features --lib --features misc
-      - cargo check --no-default-features --lib --features note
-      - cargo check --no-default-features --lib --features opus
-      - cargo check --no-default-features --lib --features search
-      - cargo check --no-default-features --lib --features user
-      - cargo check --no-default-features --lib --features video
-      - cargo check --no-default-features --lib --features video_ranking
-      - cargo check --no-default-features --lib --features vip
-      - cargo check --no-default-features --lib --features wallet
-      - cargo check --no-default-features --lib --features web_widget
+      - python3 scripts/check-features.py
+      - cargo check --locked -p bpi-probe --bin bpi-probe
 
   lint_strict:
     desc: Run strict clippy for all targets and features.
     cmds:
-      - cargo clippy --all-targets --all-features --locked -- -D warnings
+      - cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
   test_live_legacy:
     desc: Run ignored legacy live tests. Treat this as potentially mutating until each test is classified.
@@ -128,7 +104,7 @@ tasks:
       - sh: test "$BPI_MUTATING_TEST" = "1"
         msg: Set BPI_MUTATING_TEST=1 because legacy live tests are not yet classified as read-only.
     cmds:
-      - cargo test --all-features --lib -- --ignored --test-threads=1 --nocapture
+      - cargo test -p bpi-rs --all-features --locked --lib -- --ignored --test-threads=1 --nocapture
 
   test_live_mutating:
     desc: Alias for running ignored legacy live tests that may mutate account state.

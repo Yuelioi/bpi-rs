@@ -85,7 +85,8 @@ impl CreativeCenterClient<'_> {
         mime_type: &str,
         cover: impl AsRef<str>,
     ) -> BpiResult<UploadCoverData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        session.csrf()?;
         check_mime(mime_type)?;
         let input = cover.as_ref();
         if input.starts_with("data:")
@@ -93,11 +94,9 @@ impl CreativeCenterClient<'_> {
                 .bytes()
                 .all(|b| b.is_ascii_alphanumeric() || b"+/=".contains(&b))
         {
-            return self
-                .send_cover(csrf, encoded_cover(mime_type, input)?)
-                .await;
+            return Self::send_cover(&session, encoded_cover(mime_type, input)?).await;
         }
-        self.upload_cover_file(mime_type, input).await
+        Self::read_and_send_cover(&session, mime_type, input.as_ref()).await
     }
 
     /// 明确按文件路径上传封面，支持没有扩展名的普通文件。
@@ -106,9 +105,17 @@ impl CreativeCenterClient<'_> {
         mime_type: &str,
         path: impl AsRef<Path>,
     ) -> BpiResult<UploadCoverData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        session.csrf()?;
         check_mime(mime_type)?;
-        let path = path.as_ref();
+        Self::read_and_send_cover(&session, mime_type, path.as_ref()).await
+    }
+
+    async fn read_and_send_cover(
+        session: &crate::session::RequestSession<'_>,
+        mime_type: &str,
+        path: &Path,
+    ) -> BpiResult<UploadCoverData> {
         let io_error =
             |err: std::io::Error| BpiError::parse(format!("无法读取封面（{}）", err.kind()));
         let metadata = tokio::fs::metadata(path).await.map_err(io_error)?;
@@ -129,12 +136,16 @@ impl CreativeCenterClient<'_> {
             ));
         }
         let cover = format!("data:{mime_type};base64,{}", STANDARD.encode(bytes));
-        self.send_cover(csrf, cover).await
+        Self::send_cover(session, cover).await
     }
 
-    async fn send_cover(&self, csrf: String, cover: String) -> BpiResult<UploadCoverData> {
-        let request = self
-            .client
+    async fn send_cover(
+        session: &crate::session::RequestSession<'_>,
+        cover: String,
+    ) -> BpiResult<UploadCoverData> {
+        session.ensure_current()?;
+        let csrf = session.csrf()?;
+        let request = session
             .post(COVER)
             .form(&[("csrf", csrf), ("cover", cover)]);
         cover_response(&wire::send(request).await?)

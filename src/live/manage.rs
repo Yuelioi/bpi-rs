@@ -101,14 +101,15 @@ pub struct PcLiveVersionData {
 impl<'a> LiveClient<'a> {
     /// 开通直播间
     pub async fn live_create_room(&self) -> BpiResult<CreateRoomData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let form = Form::new()
             .text("platform", "web")
             .text("visit_id", "")
             .text("csrf", csrf.clone())
             .text("csrf_token", csrf);
 
-        self.client
+        session
             .post("https://api.live.bilibili.com/xlive/app-blink/v1/preLive/CreateRoom")
             .multipart(form)
             .send_bpi_payload("live.room.create")
@@ -131,7 +132,8 @@ impl<'a> LiveClient<'a> {
         add_tag: Option<&str>,
         del_tag: Option<&str>,
     ) -> BpiResult<UpdateRoomData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let mut form = Form::new()
             .text("room_id", room_id.to_string())
             .text("csrf", csrf.clone())
@@ -150,7 +152,7 @@ impl<'a> LiveClient<'a> {
             form = form.text("del_tag", d_tag.to_string());
         }
 
-        self.client
+        session
             .post("https://api.live.bilibili.com/room/v1/Room/update")
             .multipart(form)
             .send_bpi_payload("live.room.update")
@@ -159,10 +161,11 @@ impl<'a> LiveClient<'a> {
 
     /// 获取网页 link 中心推流地址
     pub async fn live_fetch_web_up_stream_addr(&self) -> BpiResult<WebUpStreamAddrData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let form = web_up_stream_addr_form(&csrf);
 
-        self.client
+        session
             .post(FETCH_WEB_UP_STREAM_ADDR_ENDPOINT)
             .form(&form)
             .send_bpi_payload("live.web_up_stream_addr")
@@ -175,12 +178,14 @@ impl<'a> LiveClient<'a> {
         room_id: u64,
         area_v2: u64,
     ) -> BpiResult<StartLiveData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let form = web_live_center_start_query(room_id, area_v2, &csrf);
-        let signed = self.client.get_wbi_sign2(form).await?;
+        let signed = self.client.sign_wbi_params(form).await?;
+        session.ensure_current()?;
 
         // 浏览器 link 中心：WBI 参数在 query string，POST body 为空
-        self.client
+        session
             .post(WEB_LIVE_CENTER_START_ENDPOINT)
             .query(&signed)
             .send_bpi_payload("live.web_center_start")
@@ -195,7 +200,8 @@ impl<'a> LiveClient<'a> {
         area_v2: u64,
         platform: &str,
     ) -> BpiResult<StartLiveData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let form = Form::new()
             .text("room_id", room_id.to_string())
             .text("area_v2", area_v2.to_string())
@@ -203,7 +209,7 @@ impl<'a> LiveClient<'a> {
             .text("csrf", csrf.clone())
             .text("csrf_token", csrf);
 
-        self.client
+        session
             .post("https://api.live.bilibili.com/room/v1/Room/startLive")
             .multipart(form)
             .send_bpi_payload("live.start")
@@ -216,14 +222,15 @@ impl<'a> LiveClient<'a> {
     /// * `room_id` - 直播间 ID
     /// * `platform` - 直播平台，如 "pc_link"
     pub async fn live_stop(&self, room_id: u64, platform: &str) -> BpiResult<StopLiveData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let form = Form::new()
             .text("platform", platform.to_string())
             .text("room_id", room_id.to_string())
             .text("csrf", csrf.clone())
             .text("csrf_token", csrf);
 
-        self.client
+        session
             .post("https://api.live.bilibili.com/room/v1/Room/stopLive")
             .multipart(form)
             .send_bpi_payload("live.stop")
@@ -240,7 +247,8 @@ impl<'a> LiveClient<'a> {
         title: Option<&str>,
         cover: Option<&str>,
     ) -> BpiResult<UpdatePreLiveInfoData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let mut form = Form::new()
             .text("platform", "web")
             .text("mobi_app", "web")
@@ -255,7 +263,7 @@ impl<'a> LiveClient<'a> {
             form = form.text("cover", c.to_string());
         }
 
-        self.client
+        session
             .post("https://api.live.bilibili.com/xlive/app-blink/v1/preLive/UpdatePreLiveInfo")
             .multipart(form)
             .send_bpi_payload("live.pre_live_info.update")
@@ -274,7 +282,8 @@ impl<'a> LiveClient<'a> {
         uid: u64,
         content: &str,
     ) -> BpiResult<Value> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
         let form = Form::new()
             .text("room_id", room_id.to_string())
             .text("uid", uid.to_string())
@@ -282,7 +291,7 @@ impl<'a> LiveClient<'a> {
             .text("csrf", csrf.clone())
             .text("csrf_token", csrf);
 
-        self.client
+        session
             .post("https://api.live.bilibili.com/xlive/app-blink/v1/index/updateRoomNews")
             .multipart(form)
             .send_bpi_payload("live.room_news.update")

@@ -110,20 +110,27 @@ impl CreativeCenterClient<'_> {
         &self,
         query: PublishingQuery<'_>,
     ) -> BpiResult<RequestBuilder> {
+        Self::publishing_request_for(&self.client.session(), query)
+    }
+
+    pub(super) fn publishing_request_for(
+        session: &crate::session::RequestSession<'_>,
+        query: PublishingQuery<'_>,
+    ) -> BpiResult<RequestBuilder> {
         use PublishingQuery::*;
         let request = match query {
-            Templates => self.client.get(TEMPLATES),
-            Categories => self.client.get(CATEGORIES),
+            Templates => session.get(TEMPLATES),
+            Categories => session.get(CATEGORIES),
             Check(tag) => {
                 let tag = super::archive::tag_list(&[tag])?;
-                self.client.get(CHECK).query(&[("tag", tag)])
+                session.get(CHECK).query(&[("tag", tag)])
             }
             Recommend { title, tid } => {
                 super::archive::require_text("title", title)?;
                 if tid == 0 {
                     return Err(BpiError::invalid_parameter("subtype_id", "请选择子分区"));
                 }
-                self.client
+                session
                     .get(RECOMMEND)
                     .query(&[("title", title), ("subtype_id", &tid.to_string())])
             }
@@ -139,14 +146,13 @@ impl CreativeCenterClient<'_> {
                         "每页数量必须大于零",
                     ));
                 }
-                self.client.get(TOPICS).query(&[
+                session.get(TOPICS).query(&[
                     ("keywords", keywords.trim()),
                     ("offset", &offset.to_string()),
                     ("page_size", &page_size.to_string()),
                 ])
             }
-            View(bvid) => self
-                .client
+            View(bvid) => session
                 .get("https://member.bilibili.com/x/vupre/web/archive/view")
                 .query(&[
                     ("bvid", bvid.as_str()),
@@ -154,7 +160,7 @@ impl CreativeCenterClient<'_> {
                     ("t", &chrono::Utc::now().timestamp_millis().to_string()),
                 ]),
         };
-        if !self.client.has_login_cookies() {
+        if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
         Ok(request)

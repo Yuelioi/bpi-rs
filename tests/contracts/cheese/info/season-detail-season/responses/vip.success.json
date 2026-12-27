@@ -117,7 +117,7 @@
       "start_time": "2026-07-01 00:00:00",
       "status": 2,
       "title": "【限时特惠】哔哩哔哩课堂4折券",
-      "token": "B20260630181828243359418",
+      "token": "<redacted>",
       "use_expire_time": 1788191999,
       "use_scope": "仅限当前课程使用"
     },
@@ -432,7 +432,7 @@
           "btn_notice": "领券购买",
           "btn_original_price_notice": "原价9397",
           "btn_show_amount_unit": "元",
-          "coupon_batch_token": "B20260702115536799693167",
+          "coupon_batch_token": "<redacted>",
           "coupon_status": 2,
           "current_season_price": 839.79,
           "discount_price": 399900,

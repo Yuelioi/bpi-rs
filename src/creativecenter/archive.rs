@@ -8,7 +8,7 @@ use std::collections::HashSet;
 
 use super::{CreativeCenterClient, publishing::PublishingQuery, wire};
 use crate::ids::{Aid, Bvid};
-use crate::{BpiError, BpiResult};
+use crate::{BpiError, BpiResult, session::RequestSession};
 
 const SUBMIT: &str = "https://member.bilibili.com/x/vu/web/add/v3";
 const EDIT: &str = "https://member.bilibili.com/x/vu/web/edit";
@@ -117,25 +117,25 @@ impl CreativeCenterClient<'_> {
     /// 提交新稿件供审核。连接中断或响应无法解析时，请先在稿件列表核实，切勿盲目重发。
     pub async fn submit(&self, params: SubmitParams) -> BpiResult<ArchiveReceipt> {
         params.validate()?;
-        self.write_archive(SUBMIT, &params, wire::send).await
+        Self::write_archive(&self.client.session(), SUBMIT, &params, wire::send).await
     }
 
     /// 读取本人可编辑的原稿，可能包含尚未公开的信息。
     pub async fn editable_archive(&self, bvid: &Bvid) -> BpiResult<EditableArchive> {
-        self.read_archive(bvid, wire::send).await
+        Self::read_archive(&self.client.session(), bvid, wire::send).await
     }
 
     async fn read_archive(
-        &self,
+        session: &RequestSession<'_>,
         bvid: &Bvid,
         send: impl AsyncFnOnce(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
     ) -> BpiResult<EditableArchive> {
-        let request = self.publishing_request(PublishingQuery::View(bvid))?;
+        let request = Self::publishing_request_for(session, PublishingQuery::View(bvid))?;
         let original: EditableArchive =
             wire::payload(&send(request).await?)?.ok_or(BpiError::MissingData)?;
         original.validate(bvid)?;
         if let Some(mid) = original.author_id()
-            && let Some(account) = self.client.get_account()
+            && let Some(account) = session.get_account()
             && account.dede_user_id != mid.to_string()
         {
             return Err(BpiError::unsupported_response("原稿作者与登录账号不一致"));
@@ -155,15 +155,12 @@ impl CreativeCenterClient<'_> {
         mut send: impl AsyncFnMut(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
     ) -> BpiResult<ArchiveReceipt> {
         edit.validate()?;
-        let csrf = self.client.csrf()?;
-        let original = self.read_archive(bvid, &mut send).await?;
+        let session = self.client.session();
+        session.csrf()?;
+        let original = Self::read_archive(&session, bvid, &mut send).await?;
         let aid = original.aid();
-        if self.client.csrf()? != csrf {
-            return Err(BpiError::auth("登录状态已变化，请重新读取原稿"));
-        }
-        let receipt = self
-            .write_archive(EDIT, &original.into_edit(edit)?, send)
-            .await?;
+        session.ensure_current()?;
+        let receipt = Self::write_archive(&session, EDIT, &original.into_edit(edit)?, send).await?;
         if receipt.aid.is_some_and(|id| id != aid)
             || receipt.bvid.as_ref().is_some_and(|id| id != bvid)
         {
@@ -175,25 +172,24 @@ impl CreativeCenterClient<'_> {
     }
 
     async fn write_archive(
-        &self,
+        session: &RequestSession<'_>,
         endpoint: &str,
         body: &impl Serialize,
         send: impl AsyncFnOnce(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
     ) -> BpiResult<ArchiveReceipt> {
-        let request = self.archive_request(endpoint, body)?;
+        let request = Self::archive_request(session, endpoint, body)?;
         Ok(wire::payload(&send(request).await?)?.unwrap_or_default())
     }
 
     fn archive_request(
-        &self,
+        session: &RequestSession<'_>,
         endpoint: &str,
         body: &impl Serialize,
     ) -> BpiResult<reqwest::RequestBuilder> {
-        Ok(self
-            .client
+        Ok(session
             .post(endpoint)
             .query(&[
-                ("csrf", self.client.csrf()?),
+                ("csrf", session.csrf()?),
                 ("t", Utc::now().timestamp_millis().to_string()),
             ])
             .json(body))

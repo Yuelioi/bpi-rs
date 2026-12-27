@@ -1,3 +1,7 @@
+[workspace]
+members = ["crates/bpi-probe"]
+resolver = "3"
+
 [package]
 name = "bpi-rs"
 version = "0.3.1"
@@ -52,13 +56,13 @@ bangumi = []
 cheese = []
 clientinfo = []
 comment = []
-creativecenter = ["tokio/fs", "tokio/io-util"]
-dynamic = ["reqwest/multipart"]
+creativecenter = ["tokio/fs", "tokio/io-util", "reqwest/multipart", "dep:base64"]
+dynamic = ["reqwest/multipart", "reqwest/stream", "tokio/fs", "dep:tokio-util"]
 danmaku = ["dep:quick-xml", "dep:flate2"]
 electric = []
 fav = []
 historytoview = []
-live = []
+live = ["reqwest/multipart", "dep:base64"]
 login = []
 manga = []
 message = ["dep:uuid"]
@@ -66,8 +70,8 @@ misc = []
 note = []
 opus = []
 search = []
-user = []
-video = []
+user = ["reqwest/multipart"]
+video = ["reqwest/multipart"]
 video_ranking = []
 vip = []
 wallet = []
@@ -90,8 +94,6 @@ reqwest = { version = "0.13", default-features = false, features = [
   "gzip",
   "deflate",
   "brotli",
-  "stream",
-  "multipart",
   "query",
   "form",
   "rustls",
@@ -104,7 +106,7 @@ bytes = { version = "1.8" }
 
 md5 = { version = "0.8" } # wbi
 
-base64 = { version = "0.23" }
+base64 = { version = "0.23", optional = true }
 hmac = "0.13"
 sha2 = "0.11"
 hex = "0.4"
@@ -113,9 +115,13 @@ quick-xml = { version = "0.42", features = ["serialize"], optional = true }
 bitflags = { version = "2.9" }
 uuid = { version = "1.18", features = ["v4"], optional = true }
 
-tokio-util = { version = "0.7", features = ["codec"] }
+tokio-util = { version = "0.7", features = ["codec"], optional = true }
 serde_with = "3.14"
 
+
+[dev-dependencies]
+tokio = { version = "1.35", features = ["net", "time", "io-util"] }
+base64 = "0.23"
 
 [package.metadata.docs.rs]
 all-features = true

@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use crate::probe::contract::HttpMethod;
-use crate::probe::endpoint_contract::{ApiRisk, ContractStatus, EndpointContract};
+use crate::contract::HttpMethod;
+use crate::endpoint_contract::{ApiRisk, ContractStatus, EndpointContract};
 use crate::{BpiError, BpiResult};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -201,7 +201,7 @@ fn flow_entry(
     }
 }
 
-fn rust_models(cases: &[crate::probe::endpoint_contract::EndpointCase]) -> Vec<String> {
+fn rust_models(cases: &[crate::endpoint_contract::EndpointCase]) -> Vec<String> {
     let mut models = cases
         .iter()
         .filter_map(|case| case.response.rust_model.clone())
@@ -435,8 +435,10 @@ mod tests {
 
     #[test]
     fn catalog_generation_finds_existing_contracts() -> BpiResult<()> {
-        let catalog =
-            generate_api_catalog(Path::new("tests/contracts/historytoview"), Path::new("src"))?;
+        let catalog = generate_api_catalog(
+            Path::new("../../tests/contracts/historytoview"),
+            Path::new("../../src"),
+        )?;
 
         assert!(
             catalog

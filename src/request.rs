@@ -1,3 +1,4 @@
+use crate::client::{DEFAULT_ORIGIN, DEFAULT_REFERER, DEFAULT_USER_AGENT};
 #[cfg(feature = "manga")]
 use crate::response::ApiEnvelope;
 use crate::{
@@ -6,8 +7,6 @@ use crate::{
 };
 use reqwest::RequestBuilder;
 use serde::de::DeserializeOwned;
-use tokio::time::Instant;
-use tracing;
 
 pub trait BilibiliRequest {
     fn with_bilibili_headers(self) -> Self;
@@ -41,15 +40,12 @@ impl BilibiliRequest for RequestBuilder {
     /// UserAgent + Referer + Origin
     fn with_bilibili_headers(self) -> Self {
         self.with_user_agent()
-            .header("Referer", "https://www.bilibili.com/")
-            .header("Origin", "https://www.bilibili.com")
+            .header("Referer", DEFAULT_REFERER)
+            .header("Origin", DEFAULT_ORIGIN)
     }
 
     fn with_user_agent(self) -> Self {
-        self.header(
-            "User-Agent",
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-        )
+        self.header("User-Agent", DEFAULT_USER_AGENT)
     }
 
     async fn send_request(self, operation_name: &str) -> Result<bytes::Bytes, BpiError> {
@@ -62,28 +58,16 @@ impl BilibiliRequest for RequestBuilder {
     where
         T: DeserializeOwned,
     {
-        let start = Instant::now();
-        let response =
-            ReqwestTransport::send_request_builder(self.log_url(operation_name), operation_name)
-                .await?;
-        let result = decode_bpi_payload_response(operation_name, &response)?;
-
-        log_success(operation_name, start);
-        Ok(result)
+        let response = ReqwestTransport::send_request_builder(self, operation_name).await?;
+        decode_bpi_payload_response(operation_name, &response)
     }
 
     async fn send_bpi_optional_payload<T>(self, operation_name: &str) -> Result<Option<T>, BpiError>
     where
         T: DeserializeOwned,
     {
-        let start = Instant::now();
-        let response =
-            ReqwestTransport::send_request_builder(self.log_url(operation_name), operation_name)
-                .await?;
-        let result = decode_bpi_optional_payload_response(operation_name, &response)?;
-
-        log_success(operation_name, start);
-        Ok(result)
+        let response = ReqwestTransport::send_request_builder(self, operation_name).await?;
+        decode_bpi_optional_payload_response(operation_name, &response)
     }
 
     fn log_url(self, operation_name: &str) -> Self {
@@ -101,14 +85,8 @@ pub(crate) async fn send_bpi_envelope<T>(
 where
     T: DeserializeOwned,
 {
-    let start = Instant::now();
-    let response =
-        ReqwestTransport::send_request_builder(request.log_url(operation_name), operation_name)
-            .await?;
-    let result = decode_bpi_envelope_response(operation_name, &response)?;
-
-    log_success(operation_name, start);
-    Ok(result)
+    let response = ReqwestTransport::send_request_builder(request, operation_name).await?;
+    decode_bpi_envelope_response(operation_name, &response)
 }
 
 #[cfg(feature = "manga")]
@@ -159,23 +137,21 @@ where
     T: DeserializeOwned,
 {
     match response.decode_api_envelope::<T>().and_then(extract) {
-        Ok(result) => Ok(result),
+        Ok(result) => {
+            tracing::info!(operation_name, "业务响应已确认");
+            Ok(result)
+        }
         Err(err) => {
             match &err {
                 BpiError::Decode { source } => log_decode_error(operation_name, source),
                 BpiError::ResponseDecode { error } => {
                     log_decode_error(operation_name, error.source_error());
                 }
-                _ => tracing::error!("{} API错误: {}", operation_name, err),
+                _ => tracing::error!(operation_name, code = ?err.code(), "API 请求失败"),
             }
             Err(err)
         }
     }
-}
-
-fn log_success(operation_name: &str, start: Instant) {
-    let duration = start.elapsed();
-    tracing::info!("{} 请求成功，耗时: {:.2?}", operation_name, duration);
 }
 
 fn log_decode_error(operation_name: &str, error: &serde_json::Error) {

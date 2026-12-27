@@ -99,11 +99,10 @@ impl<'a> VideoClient<'a> {
 
     /// 按 AV ID 或 BV ID 以及分 P/内容 ID 获取已签名的 Web 播放 URL。
     pub async fn play_url(&self, params: VideoPlayUrlParams) -> BpiResult<PlayUrlResponseData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(PLAY_URL_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params)
             .send_bpi_payload("video.play_url")
             .await
@@ -114,11 +113,10 @@ impl<'a> VideoClient<'a> {
         &self,
         params: VideoCollectionSeasonsArchivesParams,
     ) -> BpiResult<GetSeasonsArchivesData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(SEASONS_ARCHIVES_LIST_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params)
             .send_bpi_payload("video.collection.seasons_archives_list")
             .await
@@ -129,7 +127,7 @@ impl<'a> VideoClient<'a> {
         &self,
         params: VideoCollectionHomeSeasonsSeriesParams,
     ) -> BpiResult<GetSeasonsSeriesData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(HOME_SEASONS_SERIES_ENDPOINT)
@@ -143,7 +141,7 @@ impl<'a> VideoClient<'a> {
         &self,
         params: VideoCollectionSeasonsSeriesParams,
     ) -> BpiResult<GetSeasonsSeriesData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(SEASONS_SERIES_LIST_ENDPOINT)
@@ -193,7 +191,7 @@ impl<'a> VideoClient<'a> {
         &self,
         params: VideoPlayerInfoParams,
     ) -> BpiResult<PlayerInfoResponseData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(PLAYER_INFO_V2_ENDPOINT)
@@ -216,7 +214,7 @@ impl<'a> VideoClient<'a> {
         &self,
         params: VideoHomepageRecommendationsParams,
     ) -> BpiResult<RcmdFeedResponseData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(HOMEPAGE_RECOMMENDATIONS_ENDPOINT)
@@ -230,7 +228,7 @@ impl<'a> VideoClient<'a> {
         &self,
         params: VideoAiSummaryParams,
     ) -> BpiResult<AiSummaryResponseData> {
-        let params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(AI_SUMMARY_ENDPOINT)

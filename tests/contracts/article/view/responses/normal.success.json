@@ -5,11 +5,11 @@
     "apply_time": "",
     "authenMark": null,
     "author": {
-      "face": "http://i0.hdslb.com/bfs/face/ff6b51c3b339dae5f341d1693f52132ab11c86b6.jpg",
+      "face": "https://example.invalid/avatar.png",
       "fans": 33161,
       "level": 4,
-      "mid": 144900660,
-      "name": "专栏小天使",
+      "mid": 1000001,
+      "name": "sanitized-user",
       "nameplate": {
         "condition": "",
         "image": "",
@@ -2516,7 +2516,7 @@
       "opus_source": 5,
       "pub_info": {
         "pub_time": 1509517123,
-        "uid": 144900660
+        "uid": 1000001
       },
       "tags": [
         {

@@ -17,9 +17,9 @@
       "duration": 2055,
       "dynamic": "",
       "owner": {
-        "face": "https://i2.hdslb.com/bfs/face/ef0457addb24141e15dfac6fbf45293ccf1e32ab.jpg",
-        "mid": 2,
-        "name": "碧诗"
+        "face": "https://example.invalid/avatar.png",
+        "mid": 1000001,
+        "name": "sanitized-user"
       },
       "pic": "https://i0.hdslb.com/bfs/archive/transparent.png",
       "pubdate": 1252458549,
@@ -68,11 +68,11 @@
       "attributes": 24,
       "authenMark": null,
       "author": {
-        "face": "https://i1.hdslb.com/bfs/face/89fe260a17891fdadc3365a9698fee52796c7765.jpg",
+        "face": "https://example.invalid/avatar.png",
         "fans": 0,
         "level": 0,
-        "mid": 91221505,
-        "name": "健行见远渐忘",
+        "mid": 1000001,
+        "name": "sanitized-user",
         "nameplate": {
           "condition": "2018.6.26-7.8某一天是年度大会员",
           "image": "https://i0.hdslb.com/bfs/face/421179426c929dfeaed4117461c83f5d07ffb148.png",
@@ -143,7 +143,7 @@
         "ctime": 1588601669,
         "id": 253534,
         "image_url": "",
-        "mid": 91221505,
+        "mid": 1000001,
         "name": "静夜思",
         "publish_time": 1625900652,
         "read": 0,
@@ -196,11 +196,11 @@
       "apply_time": "",
       "authenMark": null,
       "author": {
-        "face": "http://i0.hdslb.com/bfs/face/ff6b51c3b339dae5f341d1693f52132ab11c86b6.jpg",
+        "face": "https://example.invalid/avatar.png",
         "fans": 0,
         "level": 0,
-        "mid": 144900660,
-        "name": "专栏小天使",
+        "mid": 1000001,
+        "name": "sanitized-user",
         "nameplate": {
           "condition": "",
           "image": "",

@@ -8,7 +8,7 @@
     },
     "my_info": {
       "dyns": "0",
-      "face": "<redacted-face-url>",
+      "face": "https://example.invalid/avatar.png",
       "follower": "<redacted-follower-count>",
       "following": "0",
       "level_info": {
@@ -17,8 +17,8 @@
         "current_min": 0,
         "next_exp": 0
       },
-      "mid": "1",
-      "name": "<redacted-account>",
+      "mid": "1000001",
+      "name": "sanitized-user",
       "official": {
         "role": 0,
         "title": "",
@@ -47,11 +47,11 @@
     },
     "up_list": [
       {
-        "face": "<redacted-face-url>",
+        "face": "https://example.invalid/avatar.png",
         "has_update": false,
         "is_reserve_recall": false,
-        "mid": 1,
-        "uname": "<redacted-up-user>"
+        "mid": 1000001,
+        "uname": "sanitized-user"
       }
     ]
   },

@@ -4,11 +4,11 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::probe::account::RawProbeConfig;
-use crate::probe::contract::{ApiContract, ProbeResult};
-use crate::probe::endpoint_contract::{ApiRisk, EndpointCase, EndpointContract};
-use crate::probe::model::parse_registered_response_model;
-use crate::probe::run::execute_contract;
+use crate::account::RawProbeConfig;
+use crate::contract::{ApiContract, ProbeResult};
+use crate::endpoint_contract::{ApiRisk, EndpointCase, EndpointContract};
+use crate::model::parse_registered_response_model;
+use crate::run::execute_contract;
 use crate::{BpiError, BpiResult};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,6 +44,17 @@ pub struct BatchRunSummary {
     pub skipped: usize,
 }
 
+impl BatchRunGate {
+    pub fn from_env() -> Self {
+        Self {
+            probe: env_flag("BPI_PROBE"),
+            mutating: env_flag("BPI_MUTATING_TEST"),
+            spending: env_flag("BPI_SPENDING_TEST"),
+            login_session: env_flag("BPI_LOGIN_SESSION_TEST"),
+        }
+    }
+}
+
 impl BatchRunConfig {
     pub fn from_env(
         root: PathBuf,
@@ -59,12 +70,7 @@ impl BatchRunConfig {
             profiles,
             pages,
             risk_mode: BatchRiskMode::All,
-            gate: BatchRunGate {
-                probe: env_flag("BPI_PROBE"),
-                mutating: env_flag("BPI_MUTATING_TEST"),
-                spending: env_flag("BPI_SPENDING_TEST"),
-                login_session: env_flag("BPI_LOGIN_SESSION_TEST"),
-            },
+            gate: BatchRunGate::from_env(),
         }
     }
 }
@@ -175,6 +181,10 @@ fn should_skip_for_risk_mode(risk: Option<ApiRisk>, mode: BatchRiskMode) -> bool
 
 pub fn enforce_risk_gate(risk: Option<ApiRisk>, gate: BatchRunGate) -> BpiResult<()> {
     match risk {
+        None => Err(BpiError::invalid_parameter(
+            "risk",
+            "网络请求必须声明风险等级",
+        )),
         Some(ApiRisk::Mutating) if !gate.mutating => Err(BpiError::invalid_parameter(
             "BPI_MUTATING_TEST",
             "set BPI_MUTATING_TEST=1 to run mutating API probes",
@@ -297,7 +307,10 @@ fn write_probe_result(
             BpiError::parse(format!("failed to create {}: {err}", parent.display()))
         })?;
     }
-    let output = serde_json::to_string_pretty(result)?;
+    let risk = contract
+        .risk
+        .ok_or_else(|| BpiError::invalid_parameter("risk", "缺少风险等级"))?;
+    let output = serde_json::to_string_pretty(&crate::sanitize::for_output(result, risk)?)?;
     fs::write(&output_path, format!("{output}\n"))
         .map_err(|err| BpiError::parse(format!("failed to write {}: {err}", output_path.display())))
 }
@@ -500,6 +513,11 @@ fn env_flag(name: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn risk_gate_rejects_unspecified_risk() {
+        assert!(enforce_risk_gate(None, BatchRunGate::default()).is_err());
+    }
 
     #[test]
     fn risk_gate_blocks_spending_without_double_opt_in() {

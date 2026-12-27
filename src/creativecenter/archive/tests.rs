@@ -148,10 +148,8 @@ fn schedule_and_new_parts_are_sent_without_local_credentials_in_body() -> BpiRes
     .with_description("示例")
     .scheduled_at(time);
     params.validate()?;
-    let request = client
-        .creativecenter()
-        .archive_request(SUBMIT, &params)?
-        .build()?;
+    let request =
+        CreativeCenterClient::archive_request(&client.session(), SUBMIT, &params)?.build()?;
     assert_eq!(request.method(), reqwest::Method::POST);
     assert_eq!(request.url().path(), "/x/vu/web/add/v3");
     assert!(
@@ -593,6 +591,7 @@ fn mismatched_author_session_or_parts_stop_after_read() -> BpiResult<()> {
             "duplicate_cid",
             "duplicate_filename",
             "session",
+            "relogin",
             "unknown",
             "missing",
             "replaced",
@@ -618,6 +617,9 @@ fn mismatched_author_session_or_parts_stop_after_read() -> BpiResult<()> {
                         "bvid" => raw["archive"]["bvid"] = json!("BV0000000002"),
                         "duplicate_cid" => raw["videos"][1]["cid"] = json!(3),
                         "duplicate_filename" => raw["videos"][1]["filename"] = json!("first"),
+                        "relogin" => client.set_account_from_cookie_str(
+                            "DedeUserID=7; SESSDATA=changed; bili_jct=test_csrf; buvid3=mock_device",
+                        )?,
                         "session" => client.set_account_from_cookie_str(
                             "DedeUserID=8; SESSDATA=changed; bili_jct=changed; buvid3=mock_device",
                         )?,

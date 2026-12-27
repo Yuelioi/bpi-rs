@@ -48,7 +48,7 @@
         "api_code": 0,
         "fixture": "responses/success.json",
         "fixture_kind": "sanitized_probe_body",
-        "rust_model": "SeasonInfoData"
+        "rust_model": "manga::season::SeasonInfoData"
       }
     },
     {
@@ -64,7 +64,7 @@
         "api_code": 0,
         "fixture": "responses/success.json",
         "fixture_kind": "sanitized_probe_body",
-        "rust_model": "SeasonInfoData"
+        "rust_model": "manga::season::SeasonInfoData"
       }
     },
     {
@@ -80,7 +80,7 @@
         "api_code": 0,
         "fixture": "responses/success.json",
         "fixture_kind": "sanitized_probe_body",
-        "rust_model": "SeasonInfoData"
+        "rust_model": "manga::season::SeasonInfoData"
       }
     }
   ]

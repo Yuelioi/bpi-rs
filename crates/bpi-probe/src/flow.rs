@@ -1,32 +1,11 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
-
-use crate::probe::account::RawProbeConfig;
-use crate::probe::contract::{ApiContract, ProbeResult};
-use crate::probe::run::execute_contract;
+use crate::account::RawProbeConfig;
+use crate::contract::{ApiContract, ProbeResult};
+use crate::run::execute_contract;
+pub use crate::schema::flow::{ProbeFlow, ProbeFlowStep};
 use crate::{BpiError, BpiResult};
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ProbeFlow {
-    pub name: String,
-    pub steps: Vec<ProbeFlowStep>,
-}
-
-impl ProbeFlow {
-    pub fn from_slice(bytes: &[u8]) -> BpiResult<Self> {
-        let raw: RawProbeFlow = serde_json::from_slice(bytes)?;
-        raw.try_into()
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ProbeFlowStep {
-    pub name: String,
-    pub contract: serde_json::Value,
-    pub extract: BTreeMap<String, String>,
-}
-
+use serde::Serialize;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ProbeFlowResult {
     pub flow: String,
@@ -38,47 +17,6 @@ pub struct ProbeFlowStepResult {
     pub step: String,
     pub result: ProbeResult,
 }
-
-#[derive(Debug, Deserialize)]
-struct RawProbeFlow {
-    name: String,
-    steps: Vec<RawProbeFlowStep>,
-}
-
-#[derive(Debug, Deserialize)]
-struct RawProbeFlowStep {
-    name: String,
-    contract: serde_json::Value,
-    #[serde(default)]
-    extract: BTreeMap<String, String>,
-}
-
-impl TryFrom<RawProbeFlow> for ProbeFlow {
-    type Error = BpiError;
-
-    fn try_from(raw: RawProbeFlow) -> Result<Self, Self::Error> {
-        if raw.steps.is_empty() {
-            return Err(BpiError::invalid_parameter(
-                "steps",
-                "flow must contain at least one step",
-            ));
-        }
-
-        Ok(Self {
-            name: raw.name,
-            steps: raw
-                .steps
-                .into_iter()
-                .map(|step| ProbeFlowStep {
-                    name: step.name,
-                    contract: step.contract,
-                    extract: step.extract,
-                })
-                .collect(),
-        })
-    }
-}
-
 pub async fn execute_flow(
     flow: &ProbeFlow,
     accounts: &RawProbeConfig,
@@ -192,7 +130,7 @@ fn render_string(input: &str, variables: &BTreeMap<String, String>) -> BpiResult
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::probe::contract::{CapturedRequest, HttpMethod, ProbeResponse};
+    use crate::contract::{CapturedRequest, HttpMethod, ProbeResponse};
 
     #[test]
     fn flow_rejects_empty_steps() {

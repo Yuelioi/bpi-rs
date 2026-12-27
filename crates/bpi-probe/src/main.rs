@@ -3,20 +3,22 @@ use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use bpi_rs::BpiError;
-use bpi_rs::probe::account::RawProbeConfig;
-use bpi_rs::probe::audit::{ContractAuditLevel, audit_contracts};
-use bpi_rs::probe::batch::{
-    BatchRiskMode, BatchRunConfig, parse_page_count, parse_profile_set, run_batch,
+use bpi_probe::account::RawProbeConfig;
+use bpi_probe::audit::{ContractAuditLevel, audit_contracts};
+use bpi_probe::batch::{
+    BatchRiskMode, BatchRunConfig, BatchRunGate, enforce_risk_gate, parse_page_count,
+    parse_profile_set, run_batch,
 };
-use bpi_rs::probe::catalog::{generate_api_catalog, render_api_catalog_markdown};
-use bpi_rs::probe::contract::ApiContract;
-use bpi_rs::probe::endpoint_contract::ApiRisk;
-use bpi_rs::probe::field_audit::audit_contract_fields;
-use bpi_rs::probe::flow::{ProbeFlow, execute_flow};
-use bpi_rs::probe::promote::promote_probe_output;
-use bpi_rs::probe::run::execute_contract;
-use bpi_rs::probe::sanitize::audit_value;
+use bpi_probe::catalog::{generate_api_catalog, render_api_catalog_markdown};
+use bpi_probe::contract::ApiContract;
+use bpi_probe::endpoint_contract::ApiRisk;
+use bpi_probe::field_audit::audit_contract_fields;
+use bpi_probe::flow::{ProbeFlow, execute_flow};
+use bpi_probe::promote::promote_probe_output;
+use bpi_probe::run::execute_contract;
+use bpi_probe::sanitize::for_output;
+use bpi_probe::sanitize::{audit_value, read_contract_risk};
+use bpi_rs::BpiError;
 
 const USAGE: &str = "usage: bpi-probe fields <path> | sanitize-audit <path> | contract-audit <path> | api-doc <path> [--output docs/api-index.md] | batch-run <path> [--account account.toml] [--profiles anonymous,normal,vip] [--pages 10] [--read-only] [--output target/bpi-probe-runs] | promote <probe-output.response.json> | bpi-probe <contract.json> [account.toml] [output.json]";
 const BATCH_RUN_USAGE: &str = "usage: bpi-probe batch-run <path> [--account account.toml] [--profiles anonymous,normal,vip] [--pages 10] [--read-only] [--output target/bpi-probe-runs]";
@@ -82,15 +84,21 @@ async fn run() -> Result<(), BpiError> {
             "failed to read contract file {contract_path}: {err}"
         ))
     })?;
-    let accounts = RawProbeConfig::load(&account_path)?;
     let input: serde_json::Value = serde_json::from_slice(&contract_bytes)?;
+    let risk: ApiRisk = serde_json::from_value(input["risk"].clone())
+        .map_err(|_| BpiError::invalid_parameter("risk", "必须声明有效的契约风险等级"))?;
+    enforce_risk_gate(Some(risk), BatchRunGate::from_env())?;
+    let accounts = RawProbeConfig::load(&account_path)?;
     let output = if input.get("steps").is_some() {
         let flow = ProbeFlow::from_slice(&contract_bytes)?;
-        let result = execute_flow(&flow, &accounts).await?;
+        let mut result = execute_flow(&flow, &accounts).await?;
+        for step in &mut result.steps {
+            step.result = for_output(&step.result, risk)?;
+        }
         serde_json::to_string_pretty(&result)?
     } else {
         let contract = ApiContract::from_value(input)?;
-        let result = execute_contract(&contract, &accounts).await?;
+        let result = for_output(&execute_contract(&contract, &accounts).await?, risk)?;
         serde_json::to_string_pretty(&result)?
     };
 
@@ -156,13 +164,26 @@ fn run_sanitize_audit(mut args: impl Iterator<Item = String>) -> Result<(), BpiE
     }
 
     let files = response_json_files(Path::new(&path))?;
+    if files.is_empty() {
+        return Err(BpiError::invalid_parameter(
+            "path",
+            "未发现可审计的响应样本",
+        ));
+    }
     let mut finding_count = 0usize;
     for file in files {
+        let contract = file
+            .parent()
+            .filter(|dir| dir.ends_with("responses"))
+            .and_then(Path::parent)
+            .ok_or_else(|| BpiError::invalid_parameter("path", "样本应位于契约的 responses 目录"))?
+            .join("contract.json");
+        let risk = read_contract_risk(&contract)?;
         let bytes = fs::read(&file)
             .map_err(|err| BpiError::parse(format!("failed to read {}: {err}", file.display())))?;
         let value: serde_json::Value = serde_json::from_slice(&bytes)
             .map_err(|err| BpiError::parse(format!("failed to parse {}: {err}", file.display())))?;
-        let findings = audit_value(&value, Some(ApiRisk::PublicRead));
+        let findings = audit_value(&value, Some(risk));
         for finding in findings {
             finding_count += 1;
             println!("{}\t{}\t{}", file.display(), finding.path, finding.reason);

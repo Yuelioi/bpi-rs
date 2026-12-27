@@ -51,7 +51,8 @@
       "response": {
         "api_code": 0,
         "fixture": "responses/anonymous.success.json",
-        "fixture_kind": "probe_body_no_payload"
+        "fixture_kind": "probe_body_no_payload",
+        "rust_model": "Option<HotCommentData>"
       }
     },
     {
@@ -66,7 +67,8 @@
       "response": {
         "api_code": 0,
         "fixture": "responses/normal.success.json",
-        "fixture_kind": "probe_body_no_payload"
+        "fixture_kind": "probe_body_no_payload",
+        "rust_model": "Option<HotCommentData>"
       }
     },
     {
@@ -81,7 +83,8 @@
       "response": {
         "api_code": 0,
         "fixture": "responses/vip.success.json",
-        "fixture_kind": "probe_body_no_payload"
+        "fixture_kind": "probe_body_no_payload",
+        "rust_model": "Option<HotCommentData>"
       }
     }
   ]

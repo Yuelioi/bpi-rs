@@ -5,7 +5,7 @@
   "data": {
     "isLogin": true,
     "mid": 1000001,
-    "uname": "sanitized-normal",
+    "uname": "sanitized-user",
     "face": "https://example.invalid/avatar.png",
     "wbi_img": {
       "img_url": "https://i0.hdslb.com/bfs/wbi/sanitized-img.png",

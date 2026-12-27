@@ -4,38 +4,19 @@ use reqwest::RequestBuilder;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::{ApiEnvelope, BpiError, BpiResult};
+pub(super) use crate::protocol::decode;
+use crate::{BpiError, BpiResult, protocol::Receipt, transport::ReqwestTransport};
 
 pub(super) async fn required<T: DeserializeOwned>(request: RequestBuilder) -> BpiResult<T> {
     payload(&send(request).await?)?.ok_or(BpiError::MissingData)
 }
 
 pub(super) async fn send(request: RequestBuilder) -> BpiResult<Bytes> {
-    let response = request.send().await.map_err(reqwest::Error::without_url)?;
-    if !response.status().is_success() {
-        return Err(BpiError::http(response.status().as_u16()));
-    }
-    Ok(response
-        .bytes()
-        .await
-        .map_err(reqwest::Error::without_url)?)
+    ReqwestTransport::send_private(request).await
 }
 
-pub(super) fn decode<T: DeserializeOwned>(body: &Bytes) -> BpiResult<T> {
-    serde_json::from_slice(body).map_err(|e| BpiError::response_decode(e, body.clone()))
-}
-
-/// 写请求必须有明确的业务状态。错误回执中的 data 不一定符合成功模型。
 pub(super) fn payload<T: DeserializeOwned>(body: &Bytes) -> BpiResult<Option<T>> {
-    #[derive(Deserialize)]
-    struct Status {
-        code: i32,
-    }
-    let status: Status = decode(body)?;
-    if status.code != 0 {
-        return Err(BpiError::from_code(status.code));
-    }
-    decode::<ApiEnvelope<T>>(body)?.into_optional_payload()
+    Receipt::Publishing.envelope(body)?.into_optional_payload()
 }
 
 /// 上传服务成功时返回专用结构，业务拒绝时仍可能返回平台错误码。

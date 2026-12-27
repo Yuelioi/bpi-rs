@@ -4,13 +4,13 @@
   "data": {
     "days": 0,
     "up_card": {
-      "mid": 1265680561,
-      "nickname": "<up>",
+      "mid": 1000001,
+      "nickname": "sanitized-user",
       "official_title": "<redacted>",
-      "avatar": "https://example.invalid/up-avatar.jpg"
+      "avatar": "https://example.invalid/avatar.png"
     },
     "user_card": {
-      "avatar": "https://example.invalid/user-avatar.jpg",
+      "avatar": "https://example.invalid/avatar.png",
       "nickname": "<redacted>"
     },
     "remain_days": -1,
@@ -21,9 +21,9 @@
       "list": [
         {
           "rank": 1,
-          "mid": 1,
+          "mid": 1000001,
           "nickname": "<redacted>",
-          "avatar": "https://example.invalid/rank-avatar.jpg"
+          "avatar": "https://example.invalid/avatar.png"
         }
       ]
     },

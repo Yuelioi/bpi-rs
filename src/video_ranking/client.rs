@@ -92,7 +92,7 @@ impl<'a> VideoRankingClient<'a> {
         &self,
         params: PopularSeriesOneParams,
     ) -> BpiResult<PopularSeriesOneData> {
-        let signed_params = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let signed_params = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(POPULAR_SERIES_ONE_ENDPOINT)

@@ -4,12 +4,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use base64::{Engine as _, engine::general_purpose};
 use reqwest::RequestBuilder;
 
-use crate::probe::account::RawProbeConfig;
-use crate::probe::contract::{
+use crate::account::RawProbeConfig;
+use crate::contract::{
     ApiContract, CapturedRequest, HttpMethod, ProbeResponse, ProbeResult, ResponseDecoding,
 };
-use crate::sign::bili_ticket::ticket_hexsign;
 use crate::{BpiClient, BpiError, BpiResult};
+use bpi_rs::sign::bili_ticket::ticket_hexsign;
 
 pub async fn execute_contract(
     contract: &ApiContract,
@@ -84,6 +84,17 @@ fn raw_response_client() -> BpiResult<reqwest::Client> {
 }
 
 async fn build_request(client: &BpiClient, contract: &ApiContract) -> BpiResult<RequestBuilder> {
+    build_request_with(client, contract, async |params| {
+        client.sign_wbi_params(params).await
+    })
+    .await
+}
+
+async fn build_request_with(
+    client: &BpiClient,
+    contract: &ApiContract,
+    sign: impl AsyncFnOnce(BTreeMap<String, String>) -> BpiResult<Vec<(String, String)>>,
+) -> BpiResult<RequestBuilder> {
     let mut request = match contract.request.method {
         HttpMethod::Get => client.get(contract.request.url.as_str()),
         HttpMethod::Post => client.post(contract.request.url.as_str()),
@@ -92,7 +103,7 @@ async fn build_request(client: &BpiClient, contract: &ApiContract) -> BpiResult<
     let query = render_string_map(&contract.request.query, &variables)?;
 
     let query = if contract.request.auth.requires_wbi() {
-        client.get_wbi_sign2(query.iter()).await?
+        sign(query).await?
     } else {
         query.into_iter().collect()
     };
@@ -352,10 +363,9 @@ fn binary_response_body(bytes: &[u8], content_type: Option<String>) -> serde_jso
 mod tests {
     use super::*;
     use crate::BpiError;
-    use crate::probe::account::{ProbeAccountProfile, RawProbeConfig};
-    use crate::probe::contract::ApiContract;
-    use crate::sign::wbi::WbiKeys;
-    use crate::sign::wbi_client::current_wbi_cache_bucket;
+    use crate::account::{ProbeAccountProfile, RawProbeConfig};
+    use crate::contract::ApiContract;
+    use bpi_rs::sign::wbi::WbiKeys;
 
     #[tokio::test]
     async fn execute_rejects_cookie_contract_without_named_profile() {
@@ -706,15 +716,14 @@ mod tests {
             }"#,
         )?;
         let client = BpiClient::new()?;
-        client.wbi_key_cache().insert(
-            current_wbi_cache_bucket(),
-            WbiKeys::new(
-                "abcdefghijklmnopqrstuvwxyz123456",
-                "ABCDEFGHIJKLMNOPQRSTUVWXYZ654321",
-            )?,
+        let keys = WbiKeys::new(
+            "abcdefghijklmnopqrstuvwxyz123456",
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ654321",
         )?;
-
-        let request = build_request(&client, &contract).await?;
+        let request = build_request_with(&client, &contract, async |params| {
+            bpi_rs::sign::wbi::sign_params_at(params, &keys, 1_700_000_000)
+        })
+        .await?;
         let captured = capture_request(&request)?;
 
         assert_eq!(captured.query.get("id").map(String::as_str), Some("2"));

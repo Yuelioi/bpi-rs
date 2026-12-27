@@ -74,18 +74,17 @@ fn uploads_only_acknowledged_ranges_then_merges_in_order() -> BpiResult<()> {
                 _ => panic!("不应有额外请求"),
             }
         };
-        let video = client
-            .creativecenter()
-            .upload_stream(
-                Profile::Video,
-                &file[..],
-                "测试.mp4",
-                10,
-                |p| progress.push((p.uploaded, p.total)),
-                sender,
-            )
-            .await?
-            .into_video()?;
+        let video = CreativeCenterClient::upload_stream(
+            &client.session(),
+            Profile::Video,
+            &file[..],
+            "测试.mp4",
+            10,
+            |p| progress.push((p.uploaded, p.total)),
+            sender,
+        )
+        .await?
+        .into_video()?;
         assert_eq!(video.filename(), "video-key");
         assert_eq!(video.cid().get(), 7);
         assert_eq!(sequence, 6);
@@ -115,17 +114,16 @@ fn stops_before_merge_on_failed_part_or_changed_length() -> BpiResult<()> {
                     _ => panic!("失败后不得重发或合并"),
                 }
             };
-            let result = client
-                .creativecenter()
-                .upload_stream(
-                    Profile::Video,
-                    source,
-                    "a.mp4",
-                    if source.len() == 8 { 8 } else { 4 },
-                    |p| uploaded = p.uploaded,
-                    sender,
-                )
-                .await;
+            let result = CreativeCenterClient::upload_stream(
+                &client.session(),
+                Profile::Video,
+                source,
+                "a.mp4",
+                if source.len() == 8 { 8 } else { 4 },
+                |p| uploaded = p.uploaded,
+                sender,
+            )
+            .await;
             assert!(result.is_err());
             assert_eq!((n, uploaded), (calls, confirmed));
         }
@@ -167,17 +165,16 @@ fn merge_requires_positive_confirmation() -> BpiResult<()> {
             Bytes::from_static(br#"{"OK":0}"#),
         ]
         .into_iter();
-        let failed = client
-            .creativecenter()
-            .upload_stream(
-                Profile::Video,
-                &b"abcd"[..],
-                "a.mp4",
-                4,
-                |_| {},
-                async |_: RequestBuilder| Ok(responses.next().unwrap()),
-            )
-            .await;
+        let failed = CreativeCenterClient::upload_stream(
+            &client.session(),
+            Profile::Video,
+            &b"abcd"[..],
+            "a.mp4",
+            4,
+            |_| {},
+            async |_: RequestBuilder| Ok(responses.next().unwrap()),
+        )
+        .await;
         assert!(matches!(failed, Err(BpiError::UnsupportedResponse { .. })));
         assert!(responses.next().is_none());
         Ok(())
@@ -196,31 +193,30 @@ fn rejected_chunk_never_advances_progress_or_merges() -> BpiResult<()> {
             "MULTIPART_PUT_FAILED",
         ] {
             let mut n = 0;
-            let failed = client
-                .creativecenter()
-                .upload_stream(
-                    Profile::Video,
-                    &b"abcd"[..],
-                    "a.mp4",
-                    4,
-                    |_| panic!("失败分片不能报告进度"),
-                    async |req: RequestBuilder| {
-                        n += 1;
-                        match n {
-                            1 => Ok(preupload()),
-                            2 => Ok(Bytes::from_static(br#"{"upload_id":"session"}"#)),
-                            3 => {
-                                assert_eq!(
-                                    req.build()?.headers()[reqwest::header::CONTENT_TYPE],
-                                    "application/octet-stream"
-                                );
-                                Ok(Bytes::from(rejected))
-                            }
-                            _ => panic!("分片失败后不应合并或重试"),
+            let failed = CreativeCenterClient::upload_stream(
+                &client.session(),
+                Profile::Video,
+                &b"abcd"[..],
+                "a.mp4",
+                4,
+                |_| panic!("失败分片不能报告进度"),
+                async |req: RequestBuilder| {
+                    n += 1;
+                    match n {
+                        1 => Ok(preupload()),
+                        2 => Ok(Bytes::from_static(br#"{"upload_id":"session"}"#)),
+                        3 => {
+                            assert_eq!(
+                                req.build()?.headers()[reqwest::header::CONTENT_TYPE],
+                                "application/octet-stream"
+                            );
+                            Ok(Bytes::from(rejected))
                         }
-                    },
-                )
-                .await;
+                        _ => panic!("分片失败后不应合并或重试"),
+                    }
+                },
+            )
+            .await;
             assert!(failed.is_err());
             assert_eq!(n, 3);
             if rejected.contains("-101") {
@@ -241,20 +237,19 @@ fn cover_audio_uses_dedicated_profile_and_returns_uri_only_after_merge() -> BpiR
         let client = BpiClient::builder()
             .cookie("SESSDATA=fixture; bili_jct=test; DedeUserID=7; buvid3=fixture")
             .build()?;
-        let creator = client.creativecenter();
         for (name, length) in [("movie.mp4", 4), ("big.m4a", 50 * 1024 * 1024 + 1)] {
-            let result = creator
-                .upload_stream(
-                    Profile::CoverAudio,
-                    &b"abcd"[..],
-                    name,
-                    length,
-                    |_| {},
-                    async |_: RequestBuilder| -> BpiResult<Bytes> {
-                        panic!("音频无效时不应申请预上传")
-                    },
-                )
-                .await;
+            let result = CreativeCenterClient::upload_stream(
+                &client.session(),
+                Profile::CoverAudio,
+                &b"abcd"[..],
+                name,
+                length,
+                |_| {},
+                async |_: RequestBuilder| -> BpiResult<Bytes> {
+                    panic!("音频无效时不应申请预上传")
+                },
+            )
+            .await;
             assert!(result.is_err());
         }
         let mut count = 0;
@@ -286,16 +281,16 @@ fn cover_audio_uses_dedicated_profile_and_returns_uri_only_after_merge() -> BpiR
                 _ => panic!("不应继续创建任务或上传"),
             }
         };
-        let result = creator
-            .upload_stream(
-                Profile::CoverAudio,
-                &b"abcd"[..],
-                "voice.m4a",
-                4,
-                |_| {},
-                sender,
-            )
-            .await?;
+        let result = CreativeCenterClient::upload_stream(
+            &client.session(),
+            Profile::CoverAudio,
+            &b"abcd"[..],
+            "voice.m4a",
+            4,
+            |_| {},
+            sender,
+        )
+        .await?;
         assert_eq!(result.upos_uri, "upos://bucket/clip.m4a");
         assert_eq!(count, 4);
         Ok(())

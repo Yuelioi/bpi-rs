@@ -41,10 +41,10 @@ impl BangumiFollowParams {
 impl<'a> BangumiClient<'a> {
     /// 追番 bangumi season 并返回标准 payload 结果。
     pub async fn follow(&self, params: BangumiFollowParams) -> BpiResult<BangumiFollowResult> {
-        let csrf = self.client.csrf()?;
-        self.client
+        let session = self.client.session();
+        let csrf = session.csrf()?;
+        session
             .post(FOLLOW_ENDPOINT)
-            .with_bilibili_headers()
             .form(&params.form_pairs(&csrf))
             .send_bpi_payload("bangumi.follow")
             .await
@@ -52,10 +52,10 @@ impl<'a> BangumiClient<'a> {
 
     /// 取消追番 bangumi season 并返回标准 payload 结果。
     pub async fn unfollow(&self, params: BangumiFollowParams) -> BpiResult<BangumiFollowResult> {
-        let csrf = self.client.csrf()?;
-        self.client
+        let session = self.client.session();
+        let csrf = session.csrf()?;
+        session
             .post(UNFOLLOW_ENDPOINT)
-            .with_bilibili_headers()
             .form(&params.form_pairs(&csrf))
             .send_bpi_payload("bangumi.unfollow")
             .await

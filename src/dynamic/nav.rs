@@ -128,7 +128,7 @@ mod tests {
         ] {
             let payload = ApiEnvelope::<DynamicNavData>::from_slice(bytes)?.into_payload()?;
             assert_eq!(payload.items.len(), 1);
-            assert_eq!(payload.items[0].author.mid, 1);
+            assert_eq!(payload.items[0].author.mid, 1_000_001);
             assert_eq!(payload.update_num, 0);
         }
         Ok(())

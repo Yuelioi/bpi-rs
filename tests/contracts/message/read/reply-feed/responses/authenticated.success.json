@@ -33,12 +33,12 @@
         },
         "reply_time": 1700000000,
         "user": {
-          "avatar": "https://example.invalid/avatar.jpg",
+          "avatar": "https://example.invalid/avatar.png",
           "fans": 0,
           "follow": false,
-          "mid": 1,
+          "mid": 1000001,
           "mid_link": "",
-          "nickname": "sanitized user"
+          "nickname": "sanitized-user"
         }
       }
     ],

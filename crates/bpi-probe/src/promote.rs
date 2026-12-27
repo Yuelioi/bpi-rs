@@ -1,13 +1,11 @@
-use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::probe::audit::audit_contracts;
-use crate::probe::contract::ProbeResult;
-use crate::probe::endpoint_contract::ApiRisk;
-use crate::probe::sanitize::{audit_value, sanitize_value};
+use crate::audit::audit_contracts;
+use crate::contract::ProbeResult;
+use crate::sanitize::{for_output, read_contract_risk};
 use crate::{BpiError, BpiResult};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -28,21 +26,13 @@ pub fn promote_probe_output_with_contract_root(
 ) -> BpiResult<PromoteSummary> {
     let input = input.as_ref();
     let target = PromoteTarget::from_probe_path(input, contract_root)?;
+    let risk = read_contract_risk(&target.contract_path)?;
     let bytes = fs::read(input)
         .map_err(|err| BpiError::parse(format!("failed to read {}: {err}", input.display())))?;
-    let mut result: ProbeResult = serde_json::from_slice(&bytes)
-        .map_err(|err| BpiError::parse(format!("failed to parse {}: {err}", input.display())))?;
-    let risk = read_contract_risk(&target.contract_path).unwrap_or(ApiRisk::PublicRead);
+    let result: ProbeResult =
+        serde_json::from_slice(&bytes).map_err(|_| BpiError::parse("无法解析探针输出"))?;
 
-    sanitize_probe_result(&mut result, risk);
-    let body = result.response.body;
-    let findings = audit_value(&body, Some(ApiRisk::PublicRead));
-    if !findings.is_empty() {
-        return Err(BpiError::unsupported_response(format!(
-            "promoted fixture still contains sensitive fields: {findings:?}"
-        )));
-    }
-
+    let body = for_output(&result, risk)?.response.body;
     let api_code = body
         .get("code")
         .or_else(|| body.get("errno"))
@@ -147,12 +137,6 @@ impl PromoteTarget {
     }
 }
 
-fn read_contract_risk(path: &Path) -> Option<ApiRisk> {
-    let bytes = fs::read(path).ok()?;
-    let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
-    serde_json::from_value(value.get("risk")?.clone()).ok()
-}
-
 fn fixture_name(case_name: &str, api_code: Option<i32>) -> String {
     match api_code {
         Some(0) => format!("{case_name}.success.json"),
@@ -218,27 +202,6 @@ fn update_contract_case(
     fs::write(path, format!("{}\n", serde_json::to_string_pretty(&value)?))
         .map_err(|err| BpiError::parse(format!("failed to write {}: {err}", path.display())))?;
     Ok(())
-}
-
-fn sanitize_probe_result(result: &mut ProbeResult, risk: ApiRisk) {
-    redact_sensitive_headers(&mut result.request.headers);
-    redact_sensitive_headers(&mut result.response.headers);
-    if let Some(body) = &mut result.request.body {
-        sanitize_value(body, Some(risk));
-    }
-    sanitize_value(&mut result.response.body, Some(risk));
-}
-
-fn redact_sensitive_headers(headers: &mut BTreeMap<String, String>) {
-    for (name, value) in headers {
-        let normalized = name.to_ascii_lowercase();
-        if matches!(
-            normalized.as_str(),
-            "cookie" | "authorization" | "set-cookie" | "x-csrf-token"
-        ) {
-            *value = "<redacted>".to_string();
-        }
-    }
 }
 
 #[cfg(test)]

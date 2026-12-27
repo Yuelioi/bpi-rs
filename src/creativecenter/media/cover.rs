@@ -130,12 +130,12 @@ impl CreativeCenterClient<'_> {
         cid: Cid,
         filename: &str,
     ) -> BpiResult<RequestBuilder> {
+        let session = self.client.session();
         check_filename(filename)?;
-        if !self.client.has_login_cookies() {
+        if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
-        Ok(self
-            .client
+        Ok(session
             .get(endpoint)
             .query(&[("cid", cid.to_string().as_str()), ("filename", filename)]))
     }
@@ -190,10 +190,11 @@ impl CreativeCenterClient<'_> {
     /// 使用已上传的音频和帧图启动一次封面推荐，仅调用方显式调用时才发送。
     /// 返回成功只表示平台受理，请通过 [Self::ai_cover_status] 检查实际生成结果。
     pub async fn start_ai_cover_task(&self, input: &AiCoverInput<'_>) -> BpiResult<()> {
-        if !self.client.has_login_cookies() {
+        let session = self.client.session();
+        if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
-        accept_task(self.client.get(START).query(input)).await
+        accept_task(session.get(START).query(input)).await
     }
 }
 

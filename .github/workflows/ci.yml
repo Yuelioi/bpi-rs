@@ -26,22 +26,27 @@ jobs:
         uses: Swatinem/rust-cache@v2
 
       - name: Format
-        run: cargo fmt --check
+        run: cargo fmt --all --check
 
       - name: Clippy
-        run: cargo clippy --all-targets --all-features --locked -- -D warnings
+        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
 
       - name: Check all features
-        run: cargo check --all-features
+        run: cargo check --workspace --all-features --locked
 
       - name: Test all features
-        run: cargo test --all-features
+        run: cargo test --workspace --all-features --locked
 
       - name: Test docs
-        run: cargo test --doc
+        run: cargo test --workspace --doc --locked
 
       - name: Check examples
         run: cargo check --examples --all-features
 
-      - name: Check no default features
-        run: cargo check --no-default-features --lib
+      - name: Check SDK features in isolation
+        run: python3 scripts/check-features.py
+
+      - name: Audit contracts and sanitized fixtures
+        run: |
+          cargo run --locked -p bpi-probe -- contract-audit tests/contracts
+          cargo run --locked -p bpi-probe -- sanitize-audit tests/contracts

@@ -314,7 +314,8 @@ impl CreativeCenterClient<'_> {
         path: &Path,
         progress: impl FnMut(UploadProgress),
     ) -> BpiResult<UploadedMaterial> {
-        if !self.client.has_login_cookies() {
+        let session = self.client.session();
+        if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
         let name = path
@@ -337,12 +338,12 @@ impl CreativeCenterClient<'_> {
             ));
         }
         let total = metadata.len();
-        self.upload_stream(profile, file, name, total, progress, wire::send)
-            .await
+        session.ensure_current()?;
+        Self::upload_stream(&session, profile, file, name, total, progress, wire::send).await
     }
 
     async fn upload_stream(
-        &self,
+        session: &crate::session::RequestSession<'_>,
         profile: Profile,
         file: impl AsyncRead + Unpin,
         name: &str,
@@ -350,8 +351,7 @@ impl CreativeCenterClient<'_> {
         progress: impl FnMut(UploadProgress),
         mut send: impl AsyncFnMut(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
     ) -> BpiResult<UploadedMaterial> {
-        let mut request = self
-            .client
+        let mut request = session
             .get(PREUPLOAD)
             .query(&[
                 ("name", name),
@@ -381,6 +381,7 @@ impl CreativeCenterClient<'_> {
         let body = send(request).await?;
         wire::check_upload(&body)?;
         let bucket: Bucket = wire::decode(&body)?;
+        session.ensure_current()?;
         Target::from_bucket(bucket, profile)?
             .transfer(profile, file, name, total, progress, send)
             .await

@@ -85,8 +85,10 @@ pub mod client;
 pub mod err;
 pub mod ids;
 pub mod log;
-#[doc(hidden)]
+#[cfg(test)]
+#[path = "../tests/support/mod.rs"]
 pub mod probe;
+mod protocol;
 pub mod request;
 pub mod response;
 pub mod session;

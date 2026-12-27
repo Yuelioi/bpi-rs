@@ -27,11 +27,11 @@
 默认验证应保持离线、稳定：
 
 ```powershell
-cargo fmt --check
-cargo clippy --all-targets --all-features --locked -- -D warnings
-cargo check --all-features
-cargo test --all-features
-cargo test --doc
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo check --workspace --all-features --locked
+cargo test --workspace --all-features --locked
+cargo test --workspace --doc --locked
 cargo check --examples --all-features
 ```
 

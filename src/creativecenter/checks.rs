@@ -291,10 +291,11 @@ fn require_partition(id: u32) -> BpiResult<()> {
 
 impl CreativeCenterClient<'_> {
     fn private_check(&self, endpoint: &'static str) -> BpiResult<RequestBuilder> {
-        if !self.client.has_login_cookies() {
+        let session = self.client.session();
+        if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
-        Ok(self.client.get(endpoint))
+        Ok(session.get(endpoint))
     }
     fn topic_check(&self, endpoint: &'static str, id: u64) -> BpiResult<RequestBuilder> {
         if id == 0 {

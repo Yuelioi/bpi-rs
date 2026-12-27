@@ -15,10 +15,10 @@
       "id_str": "1110902525317349376",
       "pub_time": "2025年09月10日",
       "user": {
-        "face": "<redacted-face-url>",
+        "face": "https://example.invalid/avatar.png",
         "face_nft": false,
-        "mid": 1,
-        "name": "<redacted-user>",
+        "mid": 1000001,
+        "name": "sanitized-user",
         "official": {
           "role": 0,
           "title": "",

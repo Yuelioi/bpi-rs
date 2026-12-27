@@ -2,18 +2,33 @@
 
 这份文档记录本仓库的本地开发、验证、API 索引和 Probe 工作流。面向维护者和协作开发者；普通使用者优先看 `README.md` 和 `docs/api-index.md`。
 
+## 工作区结构
+
+仓库根包 `bpi-rs` 供应用依赖。`crates/bpi-probe` 是只供仓库维护使用的独立 Cargo 包，依赖完整 SDK。SDK 的普通构建不依赖 Probe。`tests/support` 提供共用的契约格式，SDK 仅在单元测试时加载它。
+
+| 修改内容 | 入口 |
+| --- | --- |
+| 客户端选项和领域入口 | `src/client/builder.rs`、`src/client/domains.rs` |
+| 账号、Cookie 与 CSRF | `src/session/state.rs`，账号和请求头从同一份不可变快照读取 |
+| HTTP | `src/transport/reqwest.rs` 检查 HTTP 状态并通过统一的错误转换去掉请求地址 |
+| 业务回执 | `src/protocol.rs` 先校验业务码，再解析成功模型。非标准协议由各自模块明确处理 |
+| 模型与脱敏 | `crates/bpi-probe/src/model/registry.rs`、`crates/bpi-probe/src/sanitize.rs` |
+| 自动化验证 | `crates/bpi-probe/tests/contract_runner.rs`、`tests/transport_offline.rs`、`scripts/check-features.py` |
+
+业务模块优先调用 `send_bpi_payload`。仅当接口确实允许空数据时使用 `send_bpi_optional_payload`。客户端已设置默认头，业务层不应重复添加。多步写入保存 `client.session()` 的结果，复用它读取账号、CSRF 和构造请求，写入前调用 `ensure_current()`。不要跨网络等待持有锁。上传存储连接必须与业务连接隔离。
+
 ## 默认检查
 
 默认检查应保持离线、稳定，不依赖账号，也不能触发有副作用接口。
 
 ```powershell
-cargo fmt --check
-cargo clippy --all-targets --all-features --locked -- -D warnings
-cargo check --all-features
-cargo test --all-features --lib
-cargo test --doc
+cargo fmt --all --check
+cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+cargo check --workspace --all-features --locked
+cargo test --workspace --all-features --locked
+cargo test --workspace --doc --locked
 cargo check --examples --all-features
-cargo check --no-default-features --lib
+python3 scripts/check-features.py
 ```
 
 常用 Taskfile 入口：
@@ -39,7 +54,9 @@ task api_doc
 
 ## Probe 工作流
 
-Live Probe 是显式 opt-in 工作流。原始输出只放在 `target/`：
+请在仓库根目录运行 `cargo run -p bpi-probe -- --help`。单条、流程和批量探针都需要声明风险等级并显式启用网络访问。输出前会清理凭据和受保护的账号字段。自由文本或二进制内容仍可能包含私人数据，探针结果仅存本地，禁止直接提交。
+
+相关目录如下
 
 ```text
 target/bpi-contract-drafts/...
@@ -53,7 +70,7 @@ target/bpi-probe-notes/...
 
 ```powershell
 $env:BPI_PROBE = "1"
-cargo run --bin bpi-probe -- batch-run tests/contracts/video/info-read `
+cargo run -p bpi-probe --bin bpi-probe -- batch-run tests/contracts/video/info-read `
   --account account.toml `
   --profiles anonymous,normal,vip `
   --pages 10 `

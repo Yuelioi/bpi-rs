@@ -11,7 +11,7 @@ pub struct RawProbeConfig {
     pub normal: Option<ProbeAccountProfile>,
 }
 
-#[derive(Debug, Clone, Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct ProbeAccountProfile {
     pub bili_jct: String,
     pub dede_user_id: String,
@@ -19,6 +19,14 @@ pub struct ProbeAccountProfile {
     pub dede_user_id_ckmd5: String,
     pub sessdata: String,
     pub buvid3: String,
+}
+
+impl std::fmt::Debug for ProbeAccountProfile {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ProbeAccountProfile")
+            .finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +56,7 @@ impl RawProbeConfig {
             .add_source(File::with_name(&file))
             .build()
             .and_then(Config::try_deserialize)
-            .map_err(|err| BpiError::parse(format!("failed to load probe account config: {err}")))
+            .map_err(|_| BpiError::parse("无法读取探针账号配置，请检查文件和账号字段"))
     }
 
     pub fn account(&self, profile: &str) -> BpiResult<Option<Account>> {
@@ -92,6 +100,10 @@ mod tests {
             normal: None,
         };
 
+        let debug = format!("{raw:?}");
+        for secret in ["csrf", "42", "ck", "session", "buvid"] {
+            assert!(!debug.contains(secret));
+        }
         let account = raw
             .account("vip")
             .expect("profile name should be valid")

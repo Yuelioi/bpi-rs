@@ -4,9 +4,9 @@
   "ttl": 1,
   "data": [
     {
-      "mid": 2,
-      "name": "sanitized user",
-      "face": "https://example.invalid/face.jpg",
+      "mid": 1000001,
+      "name": "sanitized-user",
+      "face": "https://example.invalid/avatar.png",
       "sign": "",
       "rank": 0,
       "level": 6,

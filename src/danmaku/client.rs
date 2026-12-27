@@ -132,7 +132,6 @@ impl<'a> DanmakuClient<'a> {
     pub async fn web_seg_proto(&self, params: DanmakuSegmentParams) -> BpiResult<Bytes> {
         self.client
             .get(WEB_SEG_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_request("danmaku.web.seg")
             .await
@@ -140,11 +139,10 @@ impl<'a> DanmakuClient<'a> {
 
     /// 获取 WBI 签名的实时 Web protobuf 弹幕分段字节。
     pub async fn web_seg_wbi_proto(&self, params: DanmakuSegmentParams) -> BpiResult<Bytes> {
-        let signed = self.client.get_wbi_sign2(params.query_pairs()).await?;
+        let signed = self.client.sign_wbi_params(params.query_pairs()).await?;
 
         self.client
             .get(WEB_SEG_WBI_ENDPOINT)
-            .with_bilibili_headers()
             .query(&signed)
             .send_request("danmaku.web.seg_wbi")
             .await
@@ -154,7 +152,6 @@ impl<'a> DanmakuClient<'a> {
     pub async fn web_view_proto(&self, params: DanmakuWebViewParams) -> BpiResult<Bytes> {
         self.client
             .get(WEB_VIEW_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_request("danmaku.web.view")
             .await
@@ -164,7 +161,6 @@ impl<'a> DanmakuClient<'a> {
     pub async fn mobile_seg_proto(&self, params: DanmakuSegmentParams) -> BpiResult<Bytes> {
         self.client
             .get(MOBILE_SEG_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_request("danmaku.mobile.seg")
             .await
@@ -177,7 +173,6 @@ impl<'a> DanmakuClient<'a> {
     ) -> BpiResult<Bytes> {
         self.client
             .get(WEB_HISTORY_SEG_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_request("danmaku.web.history_seg")
             .await
@@ -186,7 +181,7 @@ impl<'a> DanmakuClient<'a> {
     /// 获取指定日期的原始压缩历史 XML 弹幕字节。
     pub async fn history_xml_bytes(&self, params: DanmakuHistoryBytesParams) -> BpiResult<Bytes> {
         self.client
-            .get_without_response_decoding(HISTORY_XML_ENDPOINT)?
+            .get_without_response_decoding(HISTORY_XML_ENDPOINT)
             .query(&params.query_pairs())
             .send_request("danmaku.history.xml")
             .await
@@ -194,25 +189,23 @@ impl<'a> DanmakuClient<'a> {
 
     /// 从 `/x/v1/dm/list.so` 获取并解析实时 XML 弹幕。
     pub async fn xml_list_so(&self, params: DanmakuXmlListParams) -> BpiResult<DanmakuXml> {
-        let response = self
+        let bytes = self
             .client
-            .get_without_response_decoding(XML_LIST_SO_ENDPOINT)?
+            .get_without_response_decoding(XML_LIST_SO_ENDPOINT)
             .query(&params.query_pairs())
-            .send()
+            .send_request("danmaku.xml")
             .await?;
-        let bytes = response.bytes().await?;
 
         parse_deflate_danmaku_xml(&bytes)
     }
 
     /// 从 comment host 获取并解析实时 XML 弹幕。
     pub async fn xml_list(&self, params: DanmakuXmlListParams) -> BpiResult<DanmakuXml> {
-        let response = self
+        let bytes = self
             .client
-            .get_without_response_decoding(&params.comment_xml_url())?
-            .send()
+            .get_without_response_decoding(&params.comment_xml_url())
+            .send_request("danmaku.xml")
             .await?;
-        let bytes = response.bytes().await?;
 
         parse_deflate_danmaku_xml(&bytes)
     }

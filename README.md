@@ -144,6 +144,17 @@ BPI_RUN_EXAMPLE=1 cargo run --example module_clients
 
 设置 `BPI_COOKIE` 后，示例可以额外调用 `client.login().nav()` 等登录态接口。
 
+## 升级当前主分支
+
+| 调用位置 | 需要处理的变化 |
+| --- | --- |
+| 创作中心统计 | `article_trend()`、`play_source()` 在暂无统计时返回 `Ok(None)`。列表项的 `ArcAudit.stat` 也可能为空。 |
+| 短信登录 | `login_with_sms()` 返回 `BpiResult<()>`。手机号可传字符串。只有回执确认成功且包含完整登录信息才会替换账号。 |
+| 回执解析 | 标准 JSON 响应须明确提供 `code` 或 `errno`。业务失败时 `ApiEnvelope::from_slice()` 保留业务码并忽略失败数据。写入未确认时先回读，避免重复操作。 |
+| 自定义 HTTP | 默认客户端关闭自动重定向和重试，仅对 HTTPS 下的 `bilibili.com` 及其子域附带 SDK 登录 Cookie。注入自有 reqwest 客户端时，请自行配置 Cookie、代理、重定向及重试策略。 |
+
+普通使用者仍只需依赖 `bpi-rs`。维护者使用的探针工具已独立为 `bpi-probe`，使用方法见[开发指南](docs/development.md)。
+
 ## 返回值和错误
 
 迁移后的模块 API 默认直接返回业务 payload：
@@ -229,10 +240,13 @@ async fn season_sections(client: &BpiClient, season_id: u64) -> BpiResult<Sectio
 
 如果成功响应可能没有 `data`，使用 `send_bpi_optional_payload`。
 
-需要 CSRF 的接口请显式获取：
+自定义写请求请从同一份会话取得 Cookie 和 CSRF。若读取原数据和写入之间有等待，发送前调用 `session.ensure_current()?`。已经构造或发送的请求不会随账号切换而撤回。多个账号长期并行时，建议每个账号各用一个客户端。
 
 ```rust
-let csrf = client.csrf()?;
+let session = client.session();
+let csrf = session.csrf()?;
+let request = session.post(endpoint).form(&[("csrf", csrf)]);
+session.ensure_current()?;
 ```
 
 ## 二维码登录
@@ -243,7 +257,7 @@ SDK 提供二维码登录的基础接口，但不负责渲染二维码、轮询�
 use bpi_rs::login::LoginQrPollParams;
 
 let generated = client.login().qr_generate().await?;
-println!("scan url: {}", generated.url);
+// 在本机界面把 generated.url 显示为二维码，避免将链接写入日志。
 
 let status = client
     .login()
@@ -251,7 +265,7 @@ let status = client
     .await?;
 
 if status.code == 0 {
-    println!("login cookies: {:?}", status.cookies);
+    // status.cookies 仅交给本机登录处理逻辑。请勿打印或上传。
 }
 ```
 

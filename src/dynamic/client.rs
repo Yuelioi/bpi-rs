@@ -176,9 +176,10 @@ impl<'a> DynamicClient<'a> {
         &self,
         params: DynamicLotteryNoticeParams,
     ) -> BpiResult<DynamicLotteryData> {
-        let csrf = self.client.csrf()?;
+        let session = self.client.session();
+        let csrf = session.csrf()?;
 
-        self.client
+        session
             .get(LOTTERY_NOTICE_ENDPOINT)
             .query(&params.query_pairs(&csrf))
             .send_bpi_payload("dynamic.lottery_notice")

@@ -177,7 +177,7 @@ SDK 暴露二维码登录基础接口。应用侧负责二维码渲染、轮询�
 use bpi_rs::login::LoginQrPollParams;
 
 let generated = client.login().qr_generate().await?;
-println!("scan url: {}", generated.url);
+// 将 generated.url 交给本机二维码渲染组件。
 
 let status = client
     .login()
@@ -185,7 +185,7 @@ let status = client
     .await?;
 
 if status.code == 0 {
-    println!("login cookies: {:?}", status.cookies);
+    println!("登录成功");
 }
 ```
 

@@ -176,9 +176,9 @@ impl<'a> MessageClient<'a> {
     /// # Ok(()) }
     /// ```
     pub async fn send(&self, params: MessageSendParams) -> BpiResult<SendMsgData> {
-        let csrf = self.client.csrf()?;
-        let sender_uid = &self
-            .client
+        let session = self.client.session();
+        let csrf = session.csrf()?;
+        let sender_uid = &session
             .get_account()
             .ok_or(BpiError::auth("未登录"))?
             .dede_user_id;
@@ -186,10 +186,11 @@ impl<'a> MessageClient<'a> {
         let timestamp = Utc::now().timestamp();
 
         let parts = params.request_parts(sender_uid, &csrf, &dev_id, timestamp)?;
-        let signed_params = self.client.get_wbi_sign2(parts.query).await?;
+        let signed_params = self.client.sign_wbi_params(parts.query).await?;
+        session.ensure_current()?;
 
         // 发送请求
-        self.client
+        session
             .post("https://api.vc.bilibili.com/web_im/v1/web_im/send_msg")
             .query(&signed_params)
             .form(&parts.form)

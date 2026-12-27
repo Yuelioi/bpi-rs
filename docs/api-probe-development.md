@@ -42,14 +42,14 @@ buvid3 = "..."
 2. 写请求草稿
    - 草稿放到 `target/bpi-contract-drafts/<domain>/<batch>/`。
    - 写清 method、URL、query/body、auth profile、是否需要 cookie/csrf/wbi。
-   - 写清风险分类、是否有副作用、是否消耗资产、是否涉及 session 或设备标识。
+   - 在最外层声明 `risk`。单条、流程和批量请求共用风险门控，缺少风险等级会中止。
    - 草稿不是事实，只是用来跑探针。
 
 3. 跑 Probe
 
 ```powershell
 $env:BPI_PROBE = "1"
-cargo run --quiet --bin bpi-probe -- `
+cargo run -p bpi-probe --quiet --bin bpi-probe -- `
   target\bpi-contract-drafts\<domain>\<batch>\<endpoint>.json `
   account.toml `
   target\bpi-probe-runs\<domain>\<batch>\<endpoint>\<profile>.response.json
@@ -59,7 +59,7 @@ cargo run --quiet --bin bpi-probe -- `
 
 ```powershell
 $env:BPI_PROBE = "1"
-cargo run --bin bpi-probe -- batch-run tests/contracts/video/info-read `
+cargo run -p bpi-probe --bin bpi-probe -- batch-run tests/contracts/video/info-read `
   --account account.toml `
   --profiles anonymous,normal,vip `
   --pages 10 `
@@ -132,7 +132,7 @@ task contract_test
 
 ## 契约字段
 
-新增或迁移契约时，推荐使用 v2 元数据字段。旧契约可以暂时缺省这些字段；一旦声明 `schema_version: 2`，`module`、`batch`、`endpoint`、`risk`、`status` 和 `profiles` 都是必填字段。
+新增或迁移契约使用 v2 格式。声明 `schema_version: 2` 时，`module`、`batch`、`endpoint`、`risk`、`status` 和 `profiles` 都是必填字段。
 
 ```json
 {
@@ -197,14 +197,14 @@ task contract_test
 | 命令 | 用途 |
 | --- | --- |
 | `fields` | 统计契约和响应样例里的 JSON 字段路径，用来维护脱敏字段表。 |
-| `sanitize-audit` | 扫描 `responses/*.json` 中高置信度的 Cookie、csrf、`buvid3`、邮箱等敏感残留。 |
+| `sanitize-audit` | 按所属契约的风险等级扫描 `responses/*.json`。任何等级都检查凭据，非公开响应还检查用户标识、昵称和头像。缺失风险等级会失败。 |
 | `contract-audit` | 检查 `contract.json` 能否解析、fixture 是否存在、`fixture_kind` 是否已知、profile 是否冲突、v2 元数据是否完整。 |
 
 `contract-audit` 要求已迁移契约补齐 v2 元数据；旧格式兼容只用于读取历史文件，不应再用于新增契约。
 
-`contract_test` 是统一离线契约测试入口，会复用结构审计，并额外检查 fixture JSON、`api_code` 一致性、高置信敏感残留，以及已注册 Rust 模型的反序列化。给契约声明新的 `rust_model` 后，应同步把模型加入 `src/probe/model.rs` 的注册表，否则统一测试和实时批量探针只能校验响应 code，不能发现字段类型漂移。
+`task contract_test` 检查每个样本的业务码、声明的风险等级、脱敏要求和 Rust 类型。成功数据须声明 `rust_model` 并在 `crates/bpi-probe/src/model/registry.rs` 注册。允许空数据的接口应显式登记 `Option<T>`。同名模型使用模块路径区分。缺失声明、未知模型或解析失败都会中止验证。二进制样本检查封装、编码和长度，压缩 XML 还会调用 SDK 解析。
 
-`batch-run` 是真实网络探针入口，输出到 `target/bpi-probe-runs/<module>/<batch>/<endpoint>/<case>.response.json`。分页契约会输出 `target/bpi-probe-runs/<module>/<batch>/<endpoint>/<case>.pageN.response.json`，这些原始输出不能提交。批量探针会对已注册的 `rust_model` 实时反序列化；多页响应里的字段类型异常会在这里失败。
+`batch-run` 是真实网络探针入口，输出到 `target/bpi-probe-runs/<module>/<batch>/<endpoint>/<case>.response.json`。分页契约会输出 `target/bpi-probe-runs/<module>/<batch>/<endpoint>/<case>.pageN.response.json`，这些本地输出不能直接提交。批量探针会对已注册的 `rust_model` 实时反序列化；多页响应里的字段类型异常会在这里失败。
 
 API 索引用契约和源码自动生成：
 
@@ -217,7 +217,7 @@ task api_doc
 探针结果确认可用后，用 `promote` 生成可提交 fixture：
 
 ```powershell
-cargo run --bin bpi-probe -- promote `
+cargo run -p bpi-probe --bin bpi-probe -- promote `
   target/bpi-probe-runs/video/info-read/view/anonymous.response.json
 ```
 
@@ -228,9 +228,9 @@ cargo run --bin bpi-probe -- promote `
 至少运行：
 
 ```powershell
-cargo fmt --check
-cargo check --all-features
-cargo test --all-features
+cargo fmt --all --check
+cargo check --workspace --all-features --locked
+cargo test --workspace --all-features --locked
 task contract_test
 ```
 

@@ -5,8 +5,8 @@
   "data": {
     "uid_list": [
       {
-        "name": "LexBurner",
-        "uid": "777536"
+        "name": "sanitized-user",
+        "uid": "1000001"
       }
     ]
   }

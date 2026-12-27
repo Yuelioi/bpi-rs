@@ -67,7 +67,7 @@
         "api_code": 0,
         "fixture": "responses/normal.success.json",
         "fixture_kind": "no_payload_success",
-        "rust_model": "PlaySourceData"
+        "rust_model": "Option<PlaySourceData>"
       }
     },
     {
@@ -83,7 +83,7 @@
         "api_code": 0,
         "fixture": "responses/vip.success.json",
         "fixture_kind": "no_payload_success",
-        "rust_model": "PlaySourceData"
+        "rust_model": "Option<PlaySourceData>"
       }
     }
   ]

@@ -5,14 +5,14 @@
   "data": {
     "list": [
       {
-        "mid": 3,
+        "mid": 1000001,
         "attribute": 0,
         "mtime": 1700000000,
         "tag": null,
         "special": 0,
         "contract_info": {},
-        "uname": "sanitized_follower",
-        "face": "https://i0.hdslb.com/bfs/face/sanitized.jpg",
+        "uname": "sanitized-user",
+        "face": "https://example.invalid/avatar.png",
         "sign": "",
         "face_nft": 0,
         "official_verify": {

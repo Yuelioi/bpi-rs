@@ -9,7 +9,7 @@
         "area_name_v2": "sample-area",
         "area_value": "",
         "clipnum": 0,
-        "face": "https://example.invalid/face.jpg",
+        "face": "https://example.invalid/avatar.png",
         "fans_num": 0,
         "is_attention": 1,
         "live_status": 1,
@@ -26,8 +26,8 @@
         "tags": "",
         "text_small": "1",
         "title": "sample live",
-        "uid": 100002,
-        "uname": "sample-anchor",
+        "uid": 1000001,
+        "uname": "sanitized-user",
         "watch_icon": "https://example.invalid/watch.png"
       }
     ],

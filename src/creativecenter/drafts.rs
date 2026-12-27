@@ -4,6 +4,7 @@ use super::{
     archive::{check_description, replace_tags, require_text, tag_list},
     wire,
 };
+use crate::session::RequestSession;
 use crate::{BpiError, BpiResult, ids::Cid};
 use reqwest::RequestBuilder;
 use serde::Deserialize;
@@ -259,57 +260,64 @@ fn check_draft_id(id: u64) -> BpiResult<()> {
 }
 
 impl CreativeCenterClient<'_> {
-    fn draft_get(&self, url: &'static str) -> BpiResult<RequestBuilder> {
-        if !self.client.has_login_cookies() {
+    fn draft_get(session: &RequestSession<'_>, url: &'static str) -> BpiResult<RequestBuilder> {
+        if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
-        Ok(self.client.get(url))
+        Ok(session.get(url))
     }
     /// 获取本人视频草稿列表，不访问专栏草稿。
     pub async fn drafts(&self) -> BpiResult<Vec<DraftSummary>> {
-        wire::required(self.draft_get(LIST)?).await
+        wire::required(Self::draft_get(&self.client.session(), LIST)?).await
     }
     /// 只读取指定的云草稿。
     pub async fn draft(&self, id: u64) -> BpiResult<VideoDraft> {
+        Self::read_draft(&self.client.session(), id).await
+    }
+
+    async fn read_draft(session: &RequestSession<'_>, id: u64) -> BpiResult<VideoDraft> {
         check_draft_id(id)?;
-        let draft: VideoDraft = wire::required(self.draft_get(VIEW)?.query(&[("id", id)])).await?;
+        let draft: VideoDraft =
+            wire::required(Self::draft_get(session, VIEW)?.query(&[("id", id)])).await?;
         draft.check_id(id)?;
         if let Some(mid) = draft
             .fields
             .get("mid")
             .and_then(Value::as_u64)
             .filter(|&m| m != 0)
-            && let Some(account) = self.client.get_account()
+            && let Some(account) = session.get_account()
             && mid.to_string() != account.dede_user_id
         {
             return Err(BpiError::unsupported_response("草稿作者与当前账号不一致"));
         }
         Ok(draft)
     }
-    fn draft_post(&self, url: &'static str, body: &Value) -> BpiResult<RequestBuilder> {
-        Ok(self
-            .client
+    fn draft_post(
+        session: &RequestSession<'_>,
+        url: &'static str,
+        body: &Value,
+    ) -> BpiResult<RequestBuilder> {
+        Ok(session
             .post(url)
-            .query(&[("csrf", self.client.csrf()?)])
+            .query(&[("csrf", session.csrf()?)])
             .json(body))
     }
     /// 保存一个已经上传的单 P 视频。保存草稿不会调用投稿接口。
     pub async fn save_draft(&self, params: &SubmitParams) -> BpiResult<DraftReceipt> {
         let body = draft_body(params)?;
-        let bytes = wire::send(self.draft_post(ADD, &body)?).await?;
+        let bytes = wire::send(Self::draft_post(&self.client.session(), ADD, &body)?).await?;
         Ok(wire::payload(&bytes)?.unwrap_or_default())
     }
     /// 读取目标并只修改指定字段。写入结果不明确时请先回读。
     pub async fn update_draft(&self, id: u64, edit: DraftEdit) -> BpiResult<DraftReceipt> {
         check_draft_id(id)?;
         edit.validate()?;
-        let csrf = self.client.csrf()?;
-        let draft = self.draft(id).await?;
+        let session = self.client.session();
+        session.csrf()?;
+        let draft = Self::read_draft(&session, id).await?;
         let body = apply_edit(draft, edit)?;
-        if self.client.csrf()? != csrf {
-            return Err(BpiError::auth("账号发生变化，已停止更新草稿"));
-        }
-        let bytes = wire::send(self.draft_post(UPDATE, &body)?).await?;
+        session.ensure_current()?;
+        let bytes = wire::send(Self::draft_post(&session, UPDATE, &body)?).await?;
         let result: DraftReceipt = wire::payload(&bytes)?.unwrap_or_default();
         if result.id.is_some_and(|v| v != id) {
             return Err(BpiError::unsupported_response(

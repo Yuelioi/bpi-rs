@@ -82,7 +82,7 @@
         "api_code": 0,
         "fixture": "responses/vip.success.json",
         "fixture_kind": "sanitized_probe_body",
-        "rust_model": "SeasonInfoData"
+        "rust_model": "creativecenter::season::SeasonInfoData"
       }
     }
   ]

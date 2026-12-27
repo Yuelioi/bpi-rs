@@ -4,14 +4,14 @@
   "ttl": 1,
   "data": [
     {
-      "mid": 2,
-      "name": "sanitized user",
+      "mid": 1000001,
+      "name": "sanitized-user",
       "sign": "",
       "rank": 0,
       "level": 6,
       "silence": 0,
       "sex": "保密",
-      "face": "https://example.invalid/face.jpg",
+      "face": "https://example.invalid/avatar.png",
       "vip": {
         "type": 0,
         "status": 0,

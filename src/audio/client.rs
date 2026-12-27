@@ -204,7 +204,6 @@ impl<'a> AudioClient<'a> {
     pub async fn stream_url(&self, params: AudioStreamUrlParams) -> BpiResult<AudioStreamUrlData> {
         self.client
             .get(STREAM_URL_ENDPOINT)
-            .with_bilibili_headers()
             .query(&params.query_pairs())
             .send_bpi_payload("audio.stream_url")
             .await
@@ -257,9 +256,10 @@ impl<'a> AudioClient<'a> {
         &self,
         params: AudioRankPeriodParams,
     ) -> BpiResult<AudioRankPeriodData> {
-        let csrf = self.client.csrf().unwrap_or_default();
+        let session = self.client.session();
+        let csrf = session.csrf().unwrap_or_default();
 
-        self.client
+        session
             .get(RANK_PERIOD_ENDPOINT)
             .query(&params.query_pairs(&csrf))
             .send_bpi_payload("audio.rank_period")
@@ -268,9 +268,10 @@ impl<'a> AudioClient<'a> {
 
     /// 获取单个音频榜单期数详情。
     pub async fn rank_detail(&self, params: AudioRankListParams) -> BpiResult<AudioRankDetailData> {
-        let csrf = self.client.csrf().unwrap_or_default();
+        let session = self.client.session();
+        let csrf = session.csrf().unwrap_or_default();
 
-        self.client
+        session
             .get(RANK_DETAIL_ENDPOINT)
             .query(&params.query_pairs(&csrf))
             .send_bpi_payload("audio.rank_detail")
@@ -282,9 +283,10 @@ impl<'a> AudioClient<'a> {
         &self,
         params: AudioRankListParams,
     ) -> BpiResult<AudioRankMusicListData> {
-        let csrf = self.client.csrf().unwrap_or_default();
+        let session = self.client.session();
+        let csrf = session.csrf().unwrap_or_default();
 
-        self.client
+        session
             .get(RANK_MUSIC_LIST_ENDPOINT)
             .query(&params.query_pairs(&csrf))
             .send_bpi_payload("audio.rank_music_list")

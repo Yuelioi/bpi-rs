@@ -8,9 +8,9 @@
         "is_anchor": true,
         "is_mystery": false,
         "mtime": "2026-01-01 00:00:00",
-        "name": "<redacted-user>",
+        "name": "sanitized-user",
         "operator_name": "<redacted-operator>",
-        "uid": 1000000000000001
+        "uid": 1000001
       }
     ],
     "pn": 1,

@@ -104,8 +104,9 @@ pub fn video_check_metadata(filename: &str, filesize: u64, meta: &Value) -> BpiR
 
 impl CreativeCenterClient<'_> {
     fn media_post(&self, endpoint: &str) -> BpiResult<(RequestBuilder, String)> {
-        let csrf = self.client.csrf()?;
-        Ok((self.client.post(endpoint).query(&[("csrf", &csrf)]), csrf))
+        let session = self.client.session();
+        let csrf = session.csrf()?;
+        Ok((session.post(endpoint).query(&[("csrf", &csrf)]), csrf))
     }
 
     fn predict_request(

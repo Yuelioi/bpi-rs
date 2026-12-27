@@ -5,9 +5,9 @@
     "items": [
       {
         "author": {
-          "face": "<redacted-face-url>",
-          "mid": "1",
-          "name": "<redacted-author>"
+          "face": "https://example.invalid/avatar.png",
+          "mid": "1000001",
+          "name": "sanitized-user"
         },
         "cover": "<redacted-cover-url>",
         "id_str": "1007589071270182945",
