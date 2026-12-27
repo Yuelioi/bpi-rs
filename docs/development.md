@@ -119,6 +119,10 @@ task probe_read_only
 
 `bpi-verify` 在一轮契约巡检中按登录配置和解压方式分别复用连接池与导航缓存。匿名请求不会命中已登录客户端。启用每日奖励检查时，先核对登录和 VIP 身份，再查当天状态，最后运行分页。`--only` 只执行选中项及其前置检查。
 
+每日奖励巡检读取 VIP 契约，通过 `ContractSession` 构造请求，并使用 `LoginDailyReward` 解码。历史样本里的 412 不算实测通过。巡检在每次请求前等待 700 毫秒，业务方法 `client.login().daily_reward()` 只发出所请求的那一次查询。`daily_reward_probe_matches_the_signed_in_session_request` 用合成账号对照契约和业务会话生成的 URL、方法和请求头，不访问平台。
+
+`client.user().today_experience()` 单独使用 `user.EXP_LOG`。聚合规则和北京时间边界测试在[经验服务](../src/api/services/experience.rs)。条数不符时不假定其他页都属于过去，也不追加查询。
+
 业务、原始弹幕和上传连接使用相同的网络选择，各自保留请求头和超时边界。传入外部 `reqwest_client` 时，业务请求使用该客户端自身的代理与重试策略。[网络配置示例](../README.md#选择网络)涵盖 SDK 自建客户端。
 
 ## 账号配置

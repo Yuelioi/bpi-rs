@@ -133,7 +133,19 @@ let client = BpiClient::builder().account(account).build()?;
 
 请只使用你有权使用的账号凭据，并妥善保管 Cookie、`SESSDATA`、CSRF token 等敏感信息，不要将它们提交到仓库、日志或公开环境。
 
-`client.login().daily_reward().await?` 读取登录、观看、分享等任务进度。只关心今天的投币经验，可单独调用 `client.login().today_coin_exp().await?.value`。两项都要求有效的登录态，均不会投币、签到或领奖。遇到 HTTP 412 时，不能据此断定任务未完成。
+### 查询今天的任务和经验
+
+以下操作只读本人数据，都需要有效登录。不会签到、投币或领奖。
+
+| 想了解什么 | 调用 |
+| --- | --- |
+| 登录、观看和分享是否完成，投币获得多少经验 | `client.login().daily_reward().await?` |
+| 只查今天的投币经验 | `client.login().today_coin_exp().await?.value` |
+| 今天记了几笔经验，增加、扣减和净变化各多少 | `client.user().today_experience().await?` |
+
+`today_experience` 使用默认功能中的 `api` 和 `user`。它只读取一份 `user.EXP_LOG`，按北京时间汇总。`totals` 给出合计，`by_reason` 按来源分组。已有 `ExperienceLog` 时，可传入 UTC 时刻调用 `log.summary_at(now)?` 在本地计算。
+
+`Complete` 表示有当天记录，列表条数与平台声明一致且时间可用。`Partial` 只汇总能确认的记录。`Unknown` 的 `totals` 为 `None`，这与已确认的净变化为零有区别。明细无法证明所有任务是否完成。任一查询遇到 HTTP 412 都会返回错误，不会改查另一个接口。
 
 ## 常用模块
 

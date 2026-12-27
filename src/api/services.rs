@@ -11,7 +11,9 @@ use serde_json::json;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
 
+mod experience;
 mod topic;
+pub use experience::{ExperienceCoverage, ExperienceReason, ExperienceSummary, ExperienceTotals};
 pub use topic::{Topic, TopicOrder};
 
 #[derive(Clone, Copy, Debug)]

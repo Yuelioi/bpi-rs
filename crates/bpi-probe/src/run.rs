@@ -473,6 +473,55 @@ mod tests {
         Ok(())
     }
 
+    fn synthetic_vip() -> RawProbeConfig {
+        RawProbeConfig {
+            vip: Some(ProbeAccountProfile {
+                bili_jct: "csrf".to_string(),
+                dede_user_id: "42".to_string(),
+                dede_user_id_ckmd5: "ck".to_string(),
+                sessdata: "session".to_string(),
+                buvid3: "buvid".to_string(),
+            }),
+            normal: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn daily_reward_probe_matches_the_signed_in_session_request() -> BpiResult<()> {
+        use crate::{batch::probe_contracts_for_case, endpoint_contract::EndpointContract};
+        let endpoint = EndpointContract::from_slice(include_bytes!(
+            "../../../tests/contracts/login/daily-reward/contract.json"
+        ))?;
+        let vip = endpoint
+            .cases
+            .iter()
+            .find(|c| c.profile.as_deref() == Some("vip"))
+            .unwrap();
+        let cases = probe_contracts_for_case(&endpoint, vip, 1)?;
+        assert_eq!(cases.len(), 1);
+        let contract = &cases[0].contract;
+        let config = synthetic_vip();
+        let mut session = ContractSession::new(&config);
+        let probe = build_request(session.client(contract)?, contract)
+            .await?
+            .build()?;
+        let client = BpiClient::builder()
+            .account(config.account("vip")?.unwrap())
+            .build()?;
+        let signed = client
+            .session()
+            .get(endpoint.request.url.as_str())
+            .build()?;
+        assert_eq!(probe.method(), reqwest::Method::GET);
+        assert_eq!(probe.url(), signed.url());
+        assert!(probe.url().query().is_none() && probe.body().is_none());
+        assert!(probe.headers() == signed.headers());
+        for key in ["user-agent", "origin", "referer", "cookie"] {
+            assert!(probe.headers().contains_key(key));
+        }
+        Ok(())
+    }
+
     #[tokio::test]
     async fn captured_request_includes_default_cookie_but_sanitized_output_redacts_it()
     -> Result<(), BpiError> {
@@ -489,16 +538,7 @@ mod tests {
                 }
             }"#,
         )?;
-        let config = RawProbeConfig {
-            vip: Some(ProbeAccountProfile {
-                bili_jct: "csrf".to_string(),
-                dede_user_id: "42".to_string(),
-                dede_user_id_ckmd5: "ck".to_string(),
-                sessdata: "session".to_string(),
-                buvid3: "buvid".to_string(),
-            }),
-            normal: None,
-        };
+        let config = synthetic_vip();
 
         let client = client_for_contract(&contract, &config)?;
         let request = build_request(&client, &contract).await?;
