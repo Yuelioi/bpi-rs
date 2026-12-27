@@ -1,5 +1,5 @@
 //! 扩展只读取自有账号或公开样例。不扫描 ID，不领取券，不申请风纪案件。
-//! 查询不到前置项时跳过相关详情。成功只表示协议和业务码通过，不代表专用数据模型验证。
+//! 查询不到前置项时跳过相关详情。每个响应都使用 SDK 对应的强类型解码器。
 use super::*;
 use bpi_rs::api::{Encoding, Endpoint, Reply, Signing};
 
@@ -13,6 +13,12 @@ pub fn extra_plan(
         .copied()
         .filter(|ep| ep.is_read() && !known.contains(&(ep.method(), ep.url())))
         .collect();
+    // 前置项排在详情前面。将需要网页环境的分区列表放在最后，保留全局限流停止策略。
+    list.sort_by_key(|ep| match ep.name() {
+        "live_area.LIST" => 2,
+        name if dependency(name).is_some() => 1,
+        _ => 0,
+    });
     match filter {
         Some(("--after", name)) => {
             let pos = list
@@ -22,9 +28,13 @@ pub fn extra_plan(
             list.drain(..=pos);
         }
         Some(("--only", names)) => {
-            let wanted: BTreeSet<_> = names.split(',').collect();
+            let mut wanted: BTreeSet<_> = names.split(',').collect();
+            if wanted.len() != names.split(',').count() {
+                return Err("重复的只读入口");
+            }
+            wanted.extend(names.split(',').filter_map(dependency));
             list.retain(|ep| wanted.contains(ep.name()));
-            if list.len() != names.split(',').count() {
+            if list.len() != wanted.len() {
                 return Err("未知或重复的只读入口");
             }
         }
@@ -45,6 +55,7 @@ pub fn needs(contract: &str, extra: &[Endpoint]) -> bool {
                 "creativecenter.videos.archives_list",
                 "creative_center.ARCHIVE_EDITS"
                     | "creative_center.ARCHIVE_PAGES"
+                    | "interactive_video.VIDEOLIST"
                     | "video_uploader.UPLOAD_ARGS"
                     | "creative_center.DANMAKU_MANAGER_SEARCH"
             ) | (
@@ -53,7 +64,7 @@ pub fn needs(contract: &str, extra: &[Endpoint]) -> bool {
             ) | (
                 "creativecenter.videos.archive_videos",
                 "creative_center.DANMAKU_MANAGER_SEARCH"
-            ) | ("dynamic.feed_all", "opus.DETAIL")
+            ) | ("opus.space_feed", "opus.DETAIL")
                 | ("message.sessions", "session.GET_SESSION_DETAIL")
                 | (
                     "audio.hot_menu",
@@ -67,6 +78,113 @@ pub fn needs(contract: &str, extra: &[Endpoint]) -> bool {
     })
 }
 
+/// 临时保存前置查询返回的编号，不从历史日志或枚举范围猜测。
+#[derive(Default)]
+struct Context {
+    block: Option<u64>,
+    case: Option<String>,
+    topic: Option<u64>,
+    lottery: Option<(u64, u64)>,
+    question: Option<u64>,
+    phase: Option<u64>,
+    comic: Option<u64>,
+}
+
+impl Context {
+    fn validate(&mut self, ep: Endpoint, bytes: &[u8]) -> BpiResult<()> {
+        use bpi_rs::api::typed;
+        match ep.name() {
+            "opus.DETAIL" => {
+                let api::models::opus::OpusResponse::Article(article) =
+                    typed::opus::DETAIL.decode(bytes)?
+                else {
+                    return Err(BpiError::MissingData);
+                };
+                if article.id_str.is_empty() || article.modules.is_empty() {
+                    return Err(BpiError::MissingData);
+                }
+            }
+            "black_room.INFO" => {
+                self.block = typed::black_room::INFO
+                    .decode(bytes)?
+                    .into_iter()
+                    .find(|v| v.id > 0)
+                    .map(|entry| entry.id);
+            }
+            "black_room.JURY_CASE_LIST" => {
+                self.case = typed::black_room::JURY_CASE_LIST
+                    .decode(bytes)?
+                    .list
+                    .into_iter()
+                    .flatten()
+                    .map(|c| c.case_id)
+                    .find(|id| !id.trim().is_empty());
+            }
+            "topic.SEARCH" => {
+                self.topic = typed::topic::SEARCH
+                    .decode(bytes)?
+                    .topic_items
+                    .into_iter()
+                    .flatten()
+                    .map(|t| t.id)
+                    .find(|i| *i > 0);
+            }
+            "garb.DLC_LIST" => {
+                self.lottery = typed::garb::DLC_LIST
+                    .decode(bytes)?
+                    .list
+                    .into_iter()
+                    .find(|a| a.act_id > 0 && a.lottery_id > 0)
+                    .map(|a| (a.act_id, a.lottery_id));
+            }
+            "user.UPOWER_QA_LIST" => {
+                self.question = typed::user::UPOWER_QA_LIST
+                    .decode(bytes)?
+                    .qa_list
+                    .into_iter()
+                    .flatten()
+                    .map(|q| q.qa_id)
+                    .find(|i| *i > 0);
+            }
+            "rank.PLAYLET_RANK_PHASE" => {
+                self.phase = typed::rank::PLAYLET_RANK_PHASE
+                    .decode(bytes)?
+                    .hot_phase_list
+                    .into_iter()
+                    .map(|q| q.phase_id)
+                    .find(|i| *i > 0);
+            }
+            "manga.HOME_RECOMMEND" => {
+                self.comic = typed::manga::HOME_RECOMMEND
+                    .decode(bytes)?
+                    .list
+                    .into_iter()
+                    .map(|c| c.comic_id)
+                    .find(|i| *i > 0);
+            }
+            _ => {
+                ep.response_model()
+                    .ok_or_else(|| BpiError::parse("协议缺少解码器"))?
+                    .validate(bytes)?;
+            }
+        }
+        Ok(())
+    }
+}
+
+fn dependency(name: &str) -> Option<&str> {
+    Some(match name {
+        "black_room.DETAIL" => "black_room.INFO",
+        "black_room.JURY_DETAIL" | "black_room.JURY_OPINION" => "black_room.JURY_CASE_LIST",
+        "garb.DLC_BASIC" | "garb.DLC_DETAIL" => "garb.DLC_LIST",
+        "topic.INFO" | "topic.CARDS" => "topic.SEARCH",
+        "user.UPOWER_QA_DETAIL" => "user.UPOWER_QA_LIST",
+        "manga.DETAIL" => "manga.HOME_RECOMMEND",
+        "rank.PLAYLET_RANK_INFO" => "rank.PLAYLET_RANK_PHASE",
+        _ => return None,
+    })
+}
+
 impl Scan {
     pub async fn extended(
         &mut self,
@@ -74,36 +192,39 @@ impl Scan {
         s: &State,
         extra: &[Endpoint],
     ) -> BpiResult<()> {
+        let anonymous = BpiClient::new()?;
+        let mut context = Context::default();
         for &ep in extra {
             let name = ep.name();
-            if ep.signing() == Signing::App || name == "video.CID_INFO" {
+            if ep.signing() == Signing::App {
                 self.skip(name);
                 continue;
             }
-            let Some((query, body)) = sample(ep, s) else {
+            let Some((query, body)) = sample(ep, s, &context) else {
                 self.skip(name);
                 continue;
             };
-            let mut req = cli.api(ep).query(&query)?;
+            // 反查只使用公开样例，绝不把带登录态的客户端交给第三方。
+            let client = if ep == api::video::CID_INFO {
+                &anonymous
+            } else {
+                cli
+            };
+            let mut req = client.api(ep).query(&query)?;
             if ep.encoding() != Encoding::Query {
                 req = req.body(&body)?;
             }
-            // 扩展协议覆盖面大，额外留出一秒。遇到限制直接交给全局停止策略。
             tokio::time::sleep(Duration::from_secs(1)).await;
             self.one(name, async {
-                if ep.reply() == Reply::Bytes {
-                    let bytes = req.read_bytes().await?;
-                    if bytes.is_empty() {
-                        return Err(BpiError::MissingData);
-                    }
-                    if bytes.starts_with(b"{") {
-                        bpi_rs::ApiEnvelope::<Value>::from_slice(&bytes)?.ensure_success()?;
-                    }
-                    if bytes.starts_with(b"<") {
-                        return Err(BpiError::unsupported_response("非预期网页"));
-                    }
-                } else {
-                    req.read::<Value>().await?;
+                let bytes = req.read_bytes().await?;
+                context.validate(ep, &bytes)?;
+                // 只在模型已确认成功后标注没有实体数据的回执，不替代模型校验。
+                if matches!(ep.reply(), Reply::Envelope | Reply::Ticket)
+                    && bpi_rs::ApiEnvelope::<serde::de::IgnoredAny>::from_slice(&bytes)?
+                        .into_optional_payload()?
+                        .is_none()
+                {
+                    println!("ABSENT {name}");
                 }
                 Ok(())
             })
@@ -113,7 +234,7 @@ impl Scan {
     }
 }
 
-fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
+fn sample(ep: Endpoint, s: &State, ctx: &Context) -> Option<(Value, Value)> {
     let n = ep.name();
     let mid = s.mid?;
     let (qs, ds) = ep.fields();
@@ -162,9 +283,9 @@ fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
     match n {
         "session.GET_SESSION_DETAIL" => q = json!({"talker_id":s.talker?,"session_type":1}),
         "session.NEW" => q = json!({"begin_ts":chrono::Utc::now().timestamp_micros()}),
-        "creative_center.ARCHIVE_EDITS" | "video_uploader.UPLOAD_ARGS" => {
-            q = json!({"bvid":s.bv.as_ref()?.to_string()})
-        }
+        "creative_center.ARCHIVE_EDITS"
+        | "interactive_video.VIDEOLIST"
+        | "video_uploader.UPLOAD_ARGS" => q = json!({"bvid":s.bv.as_ref()?.to_string()}),
         "creative_center.ARCHIVE_PAGES" => q = json!({"aid":s.aid?}),
         "creative_center.COMMENT_MANAGER_FULLLIST" => {
             q = json!({"pn":1,"ps":10,"order":1,"filter":-1,"charge_plus_filter":0,"type":1})
@@ -207,20 +328,30 @@ fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
             q["sid"] = json!(s.menu?)
         }
         "bangumi.PLAYURL" => {
-            q = json!({"avid":948110,"cid":1353986,"qn":16,"fnval":0,"platform":"web"})
+            q = json!({"ep_id":21265,"fnver":0,"qn":32,"fnval":16,"platform":"web"})
         }
-        "black_room.INFO" => q = json!({"btype":0,"otype":0,"pn":1}),
-        "black_room.DETAIL" => q = json!({"id":1}),
-        "black_room.JURY_DETAIL"
-        | "black_room.JURY_OPINION"
-        | "watchroom.INFO"
-        | "watchroom.SEASON"
-        | "user.UPOWER_QA_DETAIL" => return None,
+        "audio.AUDIO_INFO_AUDIO_LIST" => {
+            q = json!({"type":1,"pn":1,"ps":10,"genre":"","lang":"","keyword":""})
+        }
+        "audio_uploader.GET_VIDEO_BY_TITLE" => q = json!({"title":"","pagesize":5}),
+        "black_room.INFO" => q = json!({"pn":1,"otype":0}),
+        "black_room.DETAIL" => q = json!({"id":ctx.block?}),
+        "black_room.JURY_DETAIL" => q = json!({"case_id":ctx.case.as_deref()?}),
+        "black_room.JURY_OPINION" => q = json!({"case_id":ctx.case.as_deref()?,"pn":1,"ps":5}),
+        "watchroom.INFO" | "watchroom.SEASON" => return None,
+        "user.UPOWER_QA_DETAIL" => {
+            q = json!({"qa_id":ctx.question?,"t":chrono::Utc::now().timestamp_millis()})
+        }
+        "user.ARTICLE" => {
+            q = json!({"mid":2,"pn":1,"ps":5,"sort":"publish_time","web_location":"444.8"})
+        }
+        "video.VIDEO_SNAPSHOT" => q["index"] = json!(1),
         "common.COMMENT_REPLY_BY_SESSION_ID" => q["pagination_str"] = json!("{\"offset\":\"\"}"),
         "common.NICKNAME_CHECK_NICKNAME" => q = json!({"nickName":"bilibili"}),
         "emoji.DETAIL" => q["ids"] = json!("1"),
         "favorite_list.LIST_COURSES" | "user.ALL_FOLLOWINGS" => q["mid"] = json!(mid),
-        "garb.DLC_BASIC" | "garb.DLC_DETAIL" => q = json!({"act_id":1,"lottery_id":1}),
+        "garb.DLC_BASIC" => q = json!({"act_id":ctx.lottery?.0}),
+        "garb.DLC_DETAIL" => q = json!({"act_id":ctx.lottery?.0,"lottery_id":ctx.lottery?.1}),
         "garb.DLC_LIST" => q = json!({"scene":1,"site":1}),
         "garb.GARB_DETAIL" => q = json!({"item_id":1}),
         "homepage.LINKS" => q = json!({"pf":0,"ids":"4694"}),
@@ -238,12 +369,13 @@ fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
         "live_area.LIST" => {
             q = json!({"platform":"web","parent_area_id":1,"area_id":0,"page":1,"sort_type":"online"})
         }
+        "manga.DETAIL" => body = json!({"comic_id":ctx.comic?}),
         "manga.INDEX" => {
             body = json!({"area_id":-1,"style_id":-1,"is_finish":-1,"order":0,"page_num":1,"page_size":5,"is_free":-1})
         }
         "manga.UPDATE" => body["date"] = json!(chrono::Utc::now().format("%Y-%m-%d").to_string()),
         "manga.HOME_RECOMMEND" => body["seed"] = json!(1),
-        "opus.DETAIL" => q = json!({"id":s.dynamic?}),
+        "opus.DETAIL" => q = json!({"id":s.opus?,"timezone_offset":-480}),
         "rank.LIVE_ENERGY_USER_RANK" => q["date"] = json!("month"),
         "rank.LIVE_WEB_TOP" => {
             q["type"] = json!("user_level");
@@ -252,7 +384,10 @@ fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
         "rank.LIVE_SAILING_RANK" => q["type"] = json!("guard"),
         "rank.PGC_RANKING" => q["day"] = json!(3),
         "topic.SEARCH" => q = json!({"keywords":"编程","page_size":5,"page_num":1}),
+        "topic.INFO" => q = json!({"topic_id":ctx.topic?}),
+        "topic.DYNAMIC_PAGE_TOPICS" => q = json!({"page_size":10}),
         "topic.CARDS" => {
+            q["topic_id"] = json!(ctx.topic?);
             q["source"] = json!("Web");
             q["sort_by"] = json!(1);
             q["offset"] = json!("");
@@ -279,9 +414,9 @@ fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
         "video_uploader.PRE" => q["lang"] = json!("zh_CN"),
         "video_zone.RANKING_GET_TOP10" => q["day"] = json!(3),
         "rank.MANGA_RANK" => body = json!({"id":7}),
-        "rank.PLAYLET_RANK_INFO" => body = json!({"phaseID":1}),
+        "rank.PLAYLET_RANK_INFO" => body = json!({"phaseID":ctx.phase?}),
         "rank.VIP_RANK" => q = json!({"rank_id":279}),
-        "show.GET" => q = json!({"id":1}),
+        "show.GET" => q = json!({"id":1007527,"project_id":1007527,"version":134}),
         "user.CHANNEL_SERIES_SEASON_INFO" => q["season_id"] = json!(s.sid?),
         "user.MEDIA_LIST" => q = json!({"biz_id":2,"type":1,"ps":5,"mobi_app":"web"}),
         "video_uploader.AVAILABLE_TOPICS" => q = json!({"type_id":122,"pn":0,"ps":5}),
@@ -290,4 +425,51 @@ fn sample(ep: Endpoint, s: &State) -> Option<(Value, Value)> {
         _ => {}
     }
     Some((q, body))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn private_previews_require_an_owned_video() {
+        let mut state = State {
+            mid: Some(2),
+            ..State::default()
+        };
+        let ctx = Context::default();
+        for endpoint in [
+            api::interactive_video::VIDEOLIST,
+            api::video_uploader::UPLOAD_ARGS,
+        ] {
+            assert!(needs("creativecenter.videos.archives_list", &[endpoint]));
+            assert!(sample(endpoint, &state, &ctx).is_none());
+        }
+        state.bv = Some(Bvid::new("BV17x411w7KC").unwrap());
+        let (q, _) = sample(api::interactive_video::VIDEOLIST, &state, &ctx).unwrap();
+        assert_eq!(q, json!({"bvid":"BV17x411w7KC"}));
+    }
+
+    #[test]
+    fn selected_details_require_their_list_before_any_lookup() {
+        let plan = extra_plan(
+            &BTreeSet::new(),
+            Some(("--only", "topic.CARDS,topic.INFO,black_room.JURY_DETAIL")),
+        )
+        .unwrap();
+        let position = |name| plan.iter().position(|e| e.name() == name).unwrap();
+        assert_eq!(plan.len(), 5);
+        assert!(position("topic.SEARCH") < position("topic.CARDS"));
+        assert!(position("topic.SEARCH") < position("topic.INFO"));
+        assert!(position("black_room.JURY_CASE_LIST") < position("black_room.JURY_DETAIL"));
+        let mut ctx = Context::default();
+        let state = State {
+            mid: Some(1),
+            ..State::default()
+        };
+        assert!(sample(api::topic::CARDS, &state, &ctx).is_none());
+        ctx.topic = Some(42);
+        let (q, _) = sample(api::topic::CARDS, &state, &ctx).unwrap();
+        assert_eq!(q["topic_id"], 42);
+    }
 }

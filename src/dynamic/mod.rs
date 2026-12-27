@@ -9,6 +9,7 @@ pub mod content;
 pub mod detail;
 pub mod dynamic_enum;
 pub mod get_dynamic_detail;
+pub mod modules;
 pub mod nav;
 pub mod params;
 pub mod publish;

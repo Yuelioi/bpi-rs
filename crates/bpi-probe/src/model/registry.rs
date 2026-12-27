@@ -75,6 +75,8 @@ pub(super) fn decoder(model: &str) -> BpiResult<Decoder> {
 
         "DanmakuAdvState" => required::<danmaku::action::DanmakuAdvState>,
         "DanmakuXml" => binary::danmaku_xml,
+        "DanmakuSegment" => binary::segment,
+        "DanmakuView" => binary::view,
         "Option<Vec<String>>" => optional::<Vec<String>>,
         "ThumbupStatsMap" => required::<danmaku::thumbup::ThumbupStatsMap>,
         "Vec<String>" => required::<Vec<String>>,

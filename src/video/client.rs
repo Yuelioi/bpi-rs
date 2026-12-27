@@ -70,6 +70,27 @@ impl<'a> VideoClient<'a> {
             .await
     }
 
+    /// 读取视频播放与互动统计。直接从当前的详情接口取 stat，只请求一次。
+    pub async fn stats(&self, params: VideoViewParams) -> BpiResult<super::VideoStat> {
+        Ok(self.view(params).await?.stat)
+    }
+
+    /// 按视频和分 P 读取分镜图与时间索引。没有预览的片段由平台返回业务错误。
+    pub async fn snapshot(
+        &self,
+        params: VideoViewParams,
+        cid: crate::ids::Cid,
+    ) -> BpiResult<super::snapshot::VideoSnapshot> {
+        let mut query = params.query_pairs();
+        query.push(("cid", cid.to_string()));
+        query.push(("index", "1".to_owned()));
+        self.client
+            .get(super::snapshot::SNAPSHOT_ENDPOINT)
+            .query(&query)
+            .send_bpi_payload("video.snapshot")
+            .await
+    }
+
     /// 获取 Web 视频详情，包括标签和相关视频。
     pub async fn detail(&self, params: VideoDetailParams) -> BpiResult<VideoDetail> {
         self.client

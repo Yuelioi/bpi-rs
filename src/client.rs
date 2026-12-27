@@ -127,6 +127,12 @@ impl BpiClient {
         self.session().post(url)
     }
 
+    /// 站外公开查询只复用连接和超时配置，不转发账号或站内来源头。
+    #[cfg(feature = "api")]
+    pub(crate) fn external_get(&self, url: reqwest::Url) -> RequestBuilder {
+        self.transport.client().get(url)
+    }
+
     pub(crate) fn request(
         &self,
         state: &Session,

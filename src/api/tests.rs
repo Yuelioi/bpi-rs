@@ -72,6 +72,11 @@ fn all_routes_have_independent_wire_encodings() -> BpiResult<()> {
             assert!(!request.headers().contains_key("cookie"));
             assert!(!url.as_str().contains("fake-csrf"));
         }
+        if e == video::CID_INFO {
+            assert!(!request.headers().contains_key("origin"));
+            assert!(!request.headers().contains_key("referer"));
+            assert_eq!(url.query(), Some("cid=1"));
+        }
         if e.csrf == Csrf::Query {
             assert!(
                 url.query_pairs()
@@ -168,5 +173,289 @@ fn query_overrides_seed_without_duplicating_and_files_are_explicit() -> BpiResul
     let mut upload = c.api(note::UPLOAD_IMG);
     let url = upload.prepare()?;
     assert!(upload.encode(url).is_err());
+    Ok(())
+}
+
+#[test]
+fn typed_models_preserve_numeric_and_optional_semantics() -> BpiResult<()> {
+    use typed::{game, rank, user};
+    let game = game::INFO.decode(
+        br#"{"code":0,"data":{
+        "game_base_id":18446744073709551615,"game_name_v2":"demo","grade":8.5,"icon":"a"
+    }}"#,
+    )?;
+    assert_eq!((game.game_base_id, game.grade), (u64::MAX, 8.5));
+    assert_eq!(game.game_name, "demo");
+    assert!(game::INFO.decode(br#"{"code":0,"data":{"game_base_id":-1,"game_name_v2":"demo","grade":8.5,"icon":"a"}}"#).is_err());
+    let profile = user::HISTORY.decode(
+        br#"{"code":0,"data":[{
+        "aid":1,"cid":2,"bvid":"demo","title":"demo","pic":"","business":"archive",
+        "duration":52,"view_at":12345,"progress":-1,"owner":{"mid":19,"name":"name"}
+    }]}"#,
+    )?;
+    assert_eq!(profile[0].progress, -1);
+    let medal = rank::LIVE_MEDAL_LEVEL_RANK.decode(
+        br#"{"code":0,"data":{
+        "own":{"uid":1,"uname":"n","uface":"","rank":"unranked","score":0},
+        "list":[{"uid":2,"rank":1,"score":42}]
+    }}"#,
+    )?;
+    assert_eq!(medal.list[0].rank, Some(1));
+    assert_eq!(medal.own.unwrap().rank, "unranked");
+    assert!(
+        user::RESERVATION
+            .decode(br#"{"code":0,"data":null}"#)?
+            .is_none()
+    );
+    assert!(matches!(
+        game::INFO.decode(br#"{"code":0,"data":null}"#),
+        Err(BpiError::MissingData)
+    ));
+    assert_eq!(
+        user::RESERVATION
+            .decode(br#"{"code":-403,"data":false}"#)
+            .unwrap_err()
+            .code(),
+        Some(-403)
+    );
+    Ok(())
+}
+
+#[test]
+fn typed_responses_preserve_business_failures_and_explicit_acknowledgement() -> BpiResult<()> {
+    let check = typed::common::NICKNAME_CHECK_NICKNAME;
+    assert_eq!(check.decode(br#"{"code":0}"#)?, typed::Acknowledged);
+    assert_eq!(
+        check.decode(br#"{"code":-400}"#).unwrap_err().code(),
+        Some(-400)
+    );
+    assert!(typed::vote::UPDATE.decode(br#"{"data":{}}"#).is_err());
+    assert!(
+        typed::vote::UPDATE
+            .decode(br#"{"code":0,"errno":-1}"#)
+            .is_err()
+    );
+    // 分享成功的回执包含当前分享次数。禁止用纯确认吞掉缺失值和负数。
+    let share = typed::video::SHARE;
+    assert_eq!(
+        share.decode(br#"{"code":0,"data":4294967296}"#)?,
+        1u64 << 32
+    );
+    assert!(share.decode(br#"{"code":0,"data":-1}"#).is_err());
+    assert!(matches!(
+        share.decode(br#"{"code":0}"#),
+        Err(BpiError::MissingData)
+    ));
+    let refusal = br#"{"code":-403,"data":false}"#;
+    assert_eq!(
+        typed::video::PBP.decode(refusal).unwrap_err().code(),
+        Some(-403)
+    );
+    let highlights = typed::video::PBP.decode(br#"{"step_sec":2,"events":{"default":[1,2.5]}}"#)?;
+    assert_eq!(highlights.events.default, vec![1.0, 2.5]);
+    let ticket = typed::show::GET
+        .decode(br#"{"errno":81100001,"data":false}"#)
+        .unwrap_err();
+    assert_eq!(ticket.code(), Some(81100001));
+    Ok(())
+}
+
+#[test]
+fn typed_queries_use_the_same_request_and_risk_checks() -> BpiResult<()> {
+    let client = client();
+    let lookup = client.typed(typed::audio::AUDIO_INFO_AUDIO_LIST);
+    let mut query = lookup.request;
+    query.prepare()?;
+    assert_eq!(query.query.get("keyword").map(String::as_str), Some(""));
+    let mut query = client
+        .typed(typed::audio::AUDIO_INFO_AUDIO_LIST)
+        .params(&json!({"keyword":"rust","pn":2}))?
+        .request;
+    query.prepare()?;
+    assert_eq!(query.query.get("keyword").map(String::as_str), Some("rust"));
+    let action = client.typed(typed::show::ORDER);
+    assert!(action.request.guard(Risk::Action).is_err());
+    assert!(action.request.guard(Risk::Spending).is_ok());
+    assert!(
+        BpiClient::new()?
+            .typed(typed::user::TOP_FOLLOWERS)
+            .request
+            .guard(Risk::Private)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[test]
+fn rank_variants_preserve_the_result_kind() -> BpiResult<()> {
+    let entries = [
+        "hot_list",
+        "good_commend_list",
+        "order_list",
+        "new_game_list",
+        "bindex_list",
+        "client_game_list",
+    ];
+    for key in entries {
+        let envelope = json!({"code":0,"data":{(key):[{"game_base_id":19,"game_name":"sample","icon":"","grade":7.5}]}});
+        let ranking = typed::game::RANK.decode(&serde_json::to_vec(&envelope)?)?;
+        assert_eq!(ranking.games()[0].game_base_id, 19);
+    }
+    assert!(
+        typed::game::RANK
+            .decode(br#"{"code":0,"data":{"unknown":[]}}"#)
+            .is_err()
+    );
+    Ok(())
+}
+
+#[cfg(feature = "full")]
+#[test]
+fn every_protocol_binding_rejects_invalid_input() {
+    for &ep in ALL {
+        let model = ep
+            .response_model()
+            .unwrap_or_else(|| panic!("{} 缺少协议模型", ep.name()));
+        assert!(model.validate(b"{}").is_err(), "{}", ep.name());
+        assert!(model.validate(b"not a reply").is_err(), "{}", ep.name());
+        if matches!(ep.reply(), Reply::Envelope | Reply::Ticket) {
+            assert!(
+                model.validate(br#"{"code":-101,"data":{}}"#).is_err(),
+                "{}",
+                ep.name()
+            );
+        }
+    }
+}
+
+#[cfg(feature = "creativecenter")]
+#[test]
+fn typed_publishing_accepts_only_an_unambiguous_code() -> BpiResult<()> {
+    let submit = typed::video_uploader::SUBMIT;
+    for body in [r#"{"errno":0}"#, r#"{"code":0,"errno":-1}"#] {
+        assert!(submit.decode(body.as_bytes()).is_err());
+    }
+    assert!(submit.decode(br#"{"code":0}"#)?.is_none());
+    let Err(error) = submit.decode(br#"{"code":-101,"message":"private-title","data":"x"}"#) else {
+        panic!("拒绝的投稿不能判作成功");
+    };
+    assert_eq!(error.code(), Some(-101));
+    assert!(!format!("{error:?}").contains("private-title"));
+    Ok(())
+}
+
+#[test]
+fn web_video_manager_distinguishes_unsigned_ids_from_negative_states() -> BpiResult<()> {
+    let mut page = json!({"code":0,"data":{
+        "page":{"pn":1,"ps":5,"count":1},"play_type":0,
+        "arc_audits":[{"Archive":{
+            "mid":1,"aid":u64::MAX,"bvid":"sample","tid":2,"title":"","cover":"",
+            "duration":4,"desc":"","copyright":1,"state":-40,"ctime":10,"dtime":0
+        },"state_panel":1,"open_appeal":0, "cid_list":[1, 2],
+        "stat":{"aid":u64::MAX,"view":0,"danmaku":0,"reply":0,"favorite":0,"coin":0,
+            "share":0,"now_rank":0,"his_rank":0,"like":0,"dislike":0,"vt":-1,"vv":u64::MAX}}]
+    }});
+    let route = typed::creative_center::UPLOAD_MANAGER_VIDEO;
+    let videos = route
+        .decode(&serde_json::to_vec(&page)?)?
+        .arc_audits
+        .unwrap();
+    assert_eq!(videos[0].archive.state, -40);
+    assert_eq!(videos[0].archive.aid, u64::MAX);
+    let stat = videos[0].stat.as_ref().unwrap();
+    assert_eq!((stat.vt, stat.vv), (-1, u64::MAX));
+    page["data"]["arc_audits"][0]["Archive"]["aid"] = json!(-1);
+    assert!(route.decode(&serde_json::to_vec(&page)?).is_err());
+    Ok(())
+}
+
+#[test]
+fn read_cards_use_nested_prizes_and_dynamic_topic_types() -> BpiResult<()> {
+    let response = json!({"code":0, "data":{
+        "lottery_id":1,"name":"example","total_book_cnt":0,"is_booked":0,
+        "item_list":[{"item_type":1,"card_info":{
+            "card_type_id":u64::MAX,"card_name":"sample","card_img":"","card_type":1
+        }}]
+    }});
+    let lottery = typed::garb::DLC_DETAIL.decode(&serde_json::to_vec(&response)?)?;
+    let prize = lottery.item_list.unwrap().pop().unwrap();
+    assert_eq!(prize.card_info.unwrap().card_type_id, u64::MAX);
+    let response = json!({"code":0,"data":{"topic_card_list":{
+        "has_more":true,"offset":"2_20",
+        "items":[{"topic_type":"DYNAMIC","dynamic_card_item":{
+            "id_str":"18446744073709551616","type":"DYNAMIC_TYPE_DRAW","visible":true
+        }}]
+    }}});
+    let cards = typed::topic::CARDS.decode(&serde_json::to_vec(&response)?)?;
+    let card = cards.topic_card_list.items.unwrap().pop().unwrap();
+    assert_eq!(
+        card.dynamic_card_item.unwrap().id_str,
+        "18446744073709551616"
+    );
+    Ok(())
+}
+
+#[test]
+fn external_lookup_only_accepts_a_public_cid() -> BpiResult<()> {
+    let c = client();
+    for inputs in [
+        json!({"cid":-1}),
+        json!({"cid":0}),
+        json!({"cid":1,"csrf":"private"}),
+    ] {
+        let mut call = c.api(video::CID_INFO).query(&inputs)?;
+        let url = call.prepare()?;
+        assert!(call.encode(url).is_err());
+    }
+    Ok(())
+}
+
+#[test]
+fn opus_article_and_explicit_redirect_remain_distinct() -> BpiResult<()> {
+    use models::opus::OpusResponse;
+    let response = json!({"code":0,"data":{"item":{
+        "id_str":"42","type":1,"basic":{"comment_id_str":"8","comment_type":12,"rid_str":"9"},
+        "modules":[{"module_type":"MODULE_TYPE_CONTENT","module_content":{"paragraphs":[
+            {"para_type":1,"text":{"nodes":[{"type":"TEXT_NODE_TYPE_WORD","word":{"words":"sample"}}]}},
+            {"para_type":2,"pic":{"pics":[{"url":"https://example.org/img","size":3.5}]}}
+        ]}}]
+    }}});
+    let route = typed::opus::DETAIL;
+    let OpusResponse::Article(article) = route.decode(&serde_json::to_vec(&response)?)? else {
+        panic!("需要图文正文")
+    };
+    assert_eq!(article.id_str, "42");
+    assert_eq!(article.pictures().next().unwrap().size, Some(3.5));
+    let link = route.decode(br#"{"code":0,"data":{"fallback":{"id":"7","type":1}}}"#)?;
+    assert!(matches!(link,OpusResponse::Redirect(t) if t.id == "7"));
+    assert!(route.decode(br#"{"code":0,"data":{"item":null}}"#).is_err());
+    Ok(())
+}
+
+#[cfg(feature = "dynamic")]
+#[test]
+fn pictures_are_read_from_the_visible_dynamic_itself() -> BpiResult<()> {
+    let mut detail = json!({"code":0,"data":{"item":{
+        "type":"DYNAMIC_TYPE_DRAW","id_str":"1","visible":true,
+        "basic":{"comment_id_str":"1","comment_type":11,"rid_str":"1","like_icon":{}},
+        "modules":{"module_dynamic":{"major":{"type":"MAJOR_TYPE_OPUS",
+            "opus":{"jump_url":"","pics":[{"width":2,"height":4,"size":1.5,"url":"sample"}]}
+        }}}
+    }}});
+    let read = |value: &Value| {
+        typed::dynamic::DETAIL
+            .decode(&serde_json::to_vec(value)?)?
+            .pictures()
+    };
+    let pictures = read(&detail)?;
+    assert_eq!(
+        (pictures[0].width, pictures[0].height, pictures[0].size),
+        (2, 4, 1.5)
+    );
+    assert_eq!(pictures[0].src, "sample");
+    detail["data"]["item"]["modules"]["module_dynamic"]["major"]["opus"]["pics"] = json!([]);
+    assert!(read(&detail)?.is_empty());
+    detail["data"]["item"]["modules"] = json!({});
+    assert!(matches!(read(&detail), Err(BpiError::MissingData)));
     Ok(())
 }

@@ -1,15 +1,16 @@
-//! 固定地址的协议绑定。优先使用各业务客户端；这里也可为未建模接口提供自己的 serde 类型。
+//! 固定地址的协议绑定。优先使用各业务客户端；用 [typed] 自动选择模型，或用 [Call] 自行指定 serde 类型。
 //!
 //! ```no_run
 //! use bpi_rs::{BpiClient, BpiResult, api};
 //! # async fn run() -> BpiResult<()> {
 //! let client = BpiClient::new()?;
-//! let value = client.api(api::game::INFO)
-//!     .query(&[("game_base_id", 1u64)])?.read::<serde_json::Value>().await?;
+//! let game = client.typed(api::typed::game::INFO)
+//!     .query(&[("game_base_id", 1u64)])?.read().await?;
+//! let _name = game.game_name;
 //! # Ok(()) }
 //! ```
 use crate::{
-    ApiEnvelope, BpiClient, BpiError, BpiResult, session::RequestSession,
+    BpiClient, BpiError, BpiResult, protocol::Receipt, session::RequestSession,
     transport::ReqwestTransport,
 };
 use reqwest::{
@@ -22,9 +23,11 @@ use std::collections::BTreeMap;
 
 mod endpoints;
 pub use endpoints::*;
+pub mod models;
 pub mod services;
 #[cfg(test)]
 mod tests;
+pub mod typed;
 
 /// 风险按业务后果划分，不能从 HTTP 方法推断。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -79,6 +82,21 @@ pub struct Endpoint {
     origins: &'static [&'static str],
 }
 impl Endpoint {
+    // 与创作中心的业务客户端保持一致。专用的非 JSON 回执由单独的解码器处理。
+    fn receipt(self) -> Receipt {
+        if self.url.starts_with("https://member.bilibili.com/") {
+            Receipt::Publishing
+        } else {
+            Receipt::Standard
+        }
+    }
+    fn redact(self, error: BpiError) -> BpiError {
+        match error {
+            BpiError::Api { code, .. } if self.risk != Risk::Public => BpiError::from_code(code),
+            other => other,
+        }
+    }
+
     pub fn name(self) -> &'static str {
         self.name
     }
@@ -260,6 +278,10 @@ impl Call<'_> {
             }
             url.set_path(&format!("/correspond/1/{path}"));
         }
+        // 参考包的 MV 地址携带演示关键词。正式请求按无关键词查询，显式参数优先。
+        if ep == audio::AUDIO_INFO_AUDIO_LIST {
+            self.query.entry("keyword".to_owned()).or_default();
+        }
         for (k, v) in url.query_pairs() {
             self.query
                 .entry(k.into_owned())
@@ -306,6 +328,17 @@ impl Call<'_> {
     }
     fn encode(self, url: Url) -> BpiResult<RequestBuilder> {
         let ep = self.endpoint;
+        if ep == video::CID_INFO {
+            if self.query.len() != 1
+                || !self
+                    .query
+                    .get("cid")
+                    .is_some_and(|v| v.parse::<std::num::NonZeroU64>().is_ok())
+            {
+                return Err(invalid("第三方反查仅接受一个非零 CID"));
+            }
+            return Ok(self.session.client.external_get(url).query(&self.query));
+        }
         let method =
             Method::from_bytes(ep.method.as_bytes()).map_err(|_| invalid("不支持的请求方法"))?;
         let r = self
@@ -369,6 +402,9 @@ impl Call<'_> {
             return Err(invalid("此接口请使用 response 或 read_bytes 读取原始数据"));
         }
         let bytes = self.response(expected).await?.bytes().await?;
-        ApiEnvelope::<T>::from_slice(&bytes)?.into_optional_payload()
+        ep.receipt()
+            .envelope(&bytes)?
+            .into_optional_payload()
+            .map_err(|err| ep.redact(err))
     }
 }

@@ -10,6 +10,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 TABLE = ROOT / "src/api/endpoints.rs"
 DOC = ROOT / "docs/api-routes.md"
+BINDINGS = ROOT / "src/api/typed/bindings.rs"
 PIN = "8b056ff336b79767f91573fe6fa809cfaaa4444bbbbb3a811e64c130936c73ef"
 ENTRY = re.compile(r'        (\w+): ([A-Z]+) "([^"]+)", (\w+) (\w+) (\w+) (\w+) (\w+) (true|false) "([^|]*)\|([^"]*)" => (.+);')
 
@@ -28,6 +29,36 @@ def rust():
             origins = json.loads("[" + meta.pop() + "]")
             routes[key] = (group, name, number, *meta, origins)
     return routes
+
+
+def bindings(routes):
+    """检查默认构建的类型、访问方式与协议表逐项对应。"""
+    models = {}
+    group = feature = None
+    for number, line in enumerate(BINDINGS.read_text(encoding="utf-8").splitlines(), 1):
+        if m := re.fullmatch(r"    (\w+) \{", line):
+            group = m[1]
+        elif m := re.fullmatch(r'        #\[cfg\(feature = "(\w+)"\)\]', line):
+            feature = m[1]
+        elif m := re.fullmatch(r"        (\w+): (Read|Operation) (.+) => ([\w:]+);", line):
+            name, access, model, decoder = m.groups()
+            key = (group, name)
+            if key in models or not group or re.search(r"\b(?:Value|IgnoredAny)\b", model):
+                raise SystemExit(f"响应声明缺少具体类型或有重复，行 {number}")
+            models[key] = (number, access, model, decoder, feature)
+            feature = None
+    expected = {(g, n) for g, n, *_ in routes.values()}
+    if diff := expected ^ models.keys():
+        raise SystemExit(f"协议和响应声明不匹配 {sorted(diff)}")
+    for g, n, _, risk, _, _, _, reply, *_ in routes.values():
+        line, access, model, decoder, feature = models[g, n]
+        if (access == "Read") != (risk in ("Public", "Private")):
+            raise SystemExit(f"访问类型错误 {g}.{n}，行 {line}")
+        if reply in ("Bytes", "Document") and decoder in ("required", "optional", "acknowledge"):
+            raise SystemExit(f"非标准响应需要专用解码器 {g}.{n}")
+        if (model == "Acknowledged") != (decoder == "acknowledge"):
+            raise SystemExit(f"确认回执与解码器不匹配 {g}.{n}")
+    return models
 
 
 def walk(value, name):
@@ -72,7 +103,7 @@ def compare(path, routes):
         raise SystemExit(1)
 
 
-def index(routes):
+def index(routes, models):
     contracts = defaultdict(list)
     for path in sorted((ROOT / "tests/contracts").rglob("contract.json")):
         data = json.loads(path.read_bytes())
@@ -87,6 +118,10 @@ def index(routes):
         f"共 {len(groups)} 组，{len(routes)} 个不同的方法和完整地址，其中 {matched} 个有同方法、同地址的独立契约。"
         "契约只代表所列场景，空白表示没有精确匹配。详见[调用与验证](api-coverage.md)。",
         "",
+        "从 `bpi_rs::api::typed` 下的同名常量调用，返回类型由 SDK 推断。点击返回类型可查看绑定声明。"
+        "`Acknowledged` 只确认业务成功，`Option<T>` 区分没有数据。表中的功能名是关闭默认功能时除 `api` 外需要启用的模块。"
+        "绑定不保证地址仍在服务，使用前请查看[实测限制和可用路径](api-coverage.md#已知限制)。",
+        "",
         " · ".join(f"[{g} ({n})](#{g})" for g, n in groups.items()),
         "",
         "<!-- 由 scripts/check-api-coverage.py --write 生成 -->",
@@ -95,8 +130,8 @@ def index(routes):
     for key, (group, name, line, risk, encoding, csrf, signing, reply, login, query, body, origins) in routes.items():
         if group != last:
             last = group
-            lines += ["", f"## {group}", "", "| 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 独立契约 | Python 定义名 |",
-                      "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+            lines += ["", f"## {group}", "", "| 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |",
+                      "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
         auth = [risk]
         if login == "true":
             auth.append("登录")
@@ -104,9 +139,14 @@ def index(routes):
             auth.append(signing)
         if csrf != "None":
             auth.append(f"CSRF({csrf})")
+        model_line, _, model, _, feature = models[group, name]
+        name_in_code = model.replace("crate::api::models::", "").replace("crate::", "").replace("std::collections::", "")
+        shown = f"[`{name_in_code}`](../src/api/typed/bindings.rs#L{model_line})"
+        if feature:
+            shown += f" · `{feature}`"
         cells = [f"[`{group}::{name}`](../src/api/endpoints.rs#L{line})",
                  f"{key.split()[0]} {encoding}", " · ".join(auth),
-                 query.replace(",", ", "), body.replace(",", ", "), reply, "、".join(contracts[key]), "、".join(origins)]
+                 query.replace(",", ", "), body.replace(",", ", "), reply, shown, "、".join(contracts[key]), "、".join(origins)]
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
@@ -121,12 +161,13 @@ def main():
         compare(args.wheel, routes)
     if hashlib.sha256("\n".join(sorted(routes)).encode()).hexdigest() != PIN:
         raise SystemExit("方法与完整 URL 集合变化，请先用 --wheel 复核差异并同步 Rust 测试")
-    doc = index(routes)
+    models = bindings(routes)
+    doc = index(routes, models)
     if args.write:
         DOC.write_text(doc, encoding="utf-8")
     elif not DOC.is_file() or DOC.read_text(encoding="utf-8") != doc:
         raise SystemExit("请运行 python3 scripts/check-api-coverage.py --write 并检查变动")
-    print("协议入口", len(routes), dict(Counter(value[3] for value in routes.values())))
+    print("协议入口", len(routes), "类型绑定", len(models), dict(Counter(value[3] for value in routes.values())))
 
 
 if __name__ == "__main__":

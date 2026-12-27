@@ -12,8 +12,8 @@ pub use action::{
     ModifyRelationResponseData, RelationAction, RelationSource, UserModifyRelationParams,
 };
 pub use group::{
-    UserGroupCreateParams, UserGroupDeleteParams, UserGroupMoveUsersParams, UserGroupUpdateParams,
-    UserGroupUsersParams,
+    CreateTagResponseData, UserGroupCreateParams, UserGroupDeleteParams, UserGroupMoveUsersParams,
+    UserGroupUpdateParams, UserGroupUsersParams,
 };
 
 #[cfg(test)]

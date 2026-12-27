@@ -9,7 +9,9 @@ pub(crate) const POPULAR_PRECIOUS_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/popular/precious";
 pub(crate) const RANKING_LIST_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/ranking/v2";
-pub(crate) const REGION_DYNAMIC_ENDPOINT: &str =
+// 保留原始地址以复查历史失败契约。当前分区新稿统一使用 newlist。
+#[cfg(test)]
+pub(crate) const ARCHIVED_REGION_DYNAMIC_ENDPOINT: &str =
     "https://api.bilibili.com/x/web-interface/dynamic/region";
 pub(crate) const REGION_NEWLIST_ENDPOINT: &str = "https://api.bilibili.com/x/web-interface/newlist";
 pub(crate) const REGION_NEWLIST_RANK_ENDPOINT: &str =
@@ -128,7 +130,7 @@ mod tests {
             (
                 "region-dynamic",
                 "video_ranking.region_dynamic",
-                REGION_DYNAMIC_ENDPOINT,
+                ARCHIVED_REGION_DYNAMIC_ENDPOINT,
                 VideoRegionDynamicParams::new(21)?
                     .with_page(1)?
                     .with_page_size(2)?

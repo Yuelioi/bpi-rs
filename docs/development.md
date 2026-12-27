@@ -19,9 +19,13 @@
 
 ## 协议表与只读回归
 
-固定地址、参数分配与调用权限在 `src/api/`，账户信息始终来自当前会话。维护时先用 `python3 scripts/check-api-coverage.py --wheel <本地发布包.whl>` 对比定义名、方法和完整 URL，逐项复核风险、签名和正文编码。运行 `task api_doc` 后检查两个索引的差异。新增上游版本时同步基准摘要和离线用例。
+固定地址、参数分配与调用权限在 `src/api/endpoints.rs`，账户信息始终来自当前会话。维护时先用 `python3 scripts/check-api-coverage.py --wheel <本地发布包.whl>` 对比定义名、方法和完整 URL，逐项复核风险、签名和正文编码。运行 `task api_doc` 后检查两个索引的差异。新增上游版本时同步基准摘要和离线用例。
 
-`task ci` 校验协议清单、独立功能编译和离线测试。经账号所有者许可后，可在本机单独运行 `task verify_readonly`。探针只使用本机 `vip`，只输出方法名、状态、错误码和页数，不创建响应样本。范围与退出码见[协议调用与验证](api-coverage.md)。不将账号交给 GitHub Actions。
+在 `src/api/typed/bindings.rs` 为每组请求指定一种返回类型、一个访问权限和一个解码器。已有模型优先从业务模块导入，按功能加上对应的 `cfg`。协议层独有类型放在 `src/api/models/`。仅业务码成功就能确认的操作可返回 `Acknowledged`。可空的业务数据用 `Option<T>`，必需字段缺失和类型不符必须报错。业务码、URL 和功能裁剪分别由协议测试、覆盖脚本与编译矩阵校验。
+
+同地址契约在回放时同时验证已有业务模型和协议模型。扩展探针用 `Endpoint::response_model()` 检查完整响应。新增依赖列表结果的接口时，在 `crates/bpi-probe/src/bin/verify/extended.rs` 声明依赖，并从已检查的响应提取编号。没有可用编号时跳过。旧地址的线上状态与当前业务方法分开保留，后者在 `verify/current.rs` 检查实际内容。
+
+`task ci` 校验协议清单、独立功能编译和离线测试。经账号所有者许可后，可在本机单独运行 `task verify_readonly`。探针在本机核对 `vip`。第三方 CID 查询单独使用匿名客户端。输出限定为方法名、状态、错误码、页数、缺失的模型字段名和汇总，禁止记录回执与账号内容。范围与退出码见[协议调用与验证](api-coverage.md)。不将账号交给 GitHub Actions。
 
 ## 默认检查
 

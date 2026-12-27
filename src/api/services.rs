@@ -1,12 +1,18 @@
 //! 领域封装。调用前校验 ID、页码、投票选项和状态，写入不会自动重试。
 use super::{
-    BpiClient, BpiResult, Call, Endpoint, Risk, Value, black_room, game, invalid, show, vote,
-    watchroom,
+    BpiClient, BpiResult, Risk, Value, invalid, models,
+    typed::{
+        Acknowledged, Operation, Read, TypedCall, TypedEndpoint, black_room, game, show, vote,
+        watchroom,
+    },
 };
 use serde::Deserialize;
 use serde_json::json;
 use std::collections::BTreeMap;
 use std::num::{NonZeroU32, NonZeroU64};
+
+mod topic;
+pub use topic::{Topic, TopicOrder};
 
 #[derive(Clone, Copy, Debug)]
 pub struct Page {
@@ -41,16 +47,16 @@ impl BpiClient {
             id: positive(id)?,
         })
     }
-    pub async fn game_rank(&self, rank: GameRank, page: Page) -> BpiResult<Value> {
-        self.api(game::RANK)
+    pub async fn game_rank(&self, rank: GameRank, page: Page) -> BpiResult<models::game::Ranking> {
+        self.typed(game::RANK)
             .query(
                 &json!({"ranking_type":rank as u8,"page_num":page.number,"page_size":page.size}),
             )?
             .read()
             .await
     }
-    pub async fn game_tests(&self, page: Page) -> BpiResult<Value> {
-        self.api(game::START_TEST)
+    pub async fn game_tests(&self, page: Page) -> BpiResult<Vec<models::game::RankedGame>> {
+        self.typed(game::START_TEST)
             .query(&json!({"x-fix-page-num":1,"page_num":page.number,"page_size":page.size}))?
             .read()
             .await
@@ -73,15 +79,14 @@ impl BpiClient {
         season: u64,
         season_type: NonZeroU32,
     ) -> BpiResult<RoomReceipt> {
-        self.api(watchroom::MATCH)
+        self.typed(watchroom::MATCH)
             .body(&json!({
                 "season_id": positive(season)?,
                 "season_type": season_type,
                 "platform":"web"
             }))?
             .execute(Risk::Action)
-            .await?
-            .ok_or_else(crate::BpiError::missing_data)
+            .await
     }
     /// 创建房间。公开房间可能被其他用户发现。
     pub async fn create_watch_room(
@@ -90,7 +95,7 @@ impl BpiClient {
         episode: u64,
         public: bool,
     ) -> BpiResult<RoomReceipt> {
-        self.api(watchroom::CREATE)
+        self.typed(watchroom::CREATE)
             .body(&json!({
                 "season_id": positive(season)?,
                 "episode_id":positive(episode)?,
@@ -98,13 +103,12 @@ impl BpiClient {
                 "platform":"web"
             }))?
             .execute(Risk::Action)
-            .await?
-            .ok_or_else(crate::BpiError::missing_data)
+            .await
     }
     /// 展出资料，含场次与票档。访问不创建订单。
-    pub async fn show_project(&self, project_id: u64) -> BpiResult<Value> {
-        self.api(show::GET)
-            .query(&[("id", positive(project_id)?)])?
+    pub async fn show_project(&self, project_id: u64) -> BpiResult<models::show::Project> {
+        self.typed(show::GET)
+            .query(&json!({"id":positive(project_id)?,"project_id":project_id,"version":134}))?
             .read()
             .await
     }
@@ -119,33 +123,69 @@ fn text(s: &str) -> BpiResult<&str> {
     Ok(s)
 }
 impl Game<'_> {
-    async fn fetch(&self, ep: Endpoint) -> BpiResult<Value> {
+    async fn fetch<T>(&self, ep: TypedEndpoint<T, Read>) -> BpiResult<T> {
         self.client
-            .api(ep)
+            .typed(ep)
             .query(&[("game_base_id", self.id)])?
             .read()
             .await
     }
-    pub async fn info(&self) -> BpiResult<Value> {
+    pub async fn info(&self) -> BpiResult<models::game::GameInfo> {
         self.fetch(game::INFO).await
     }
-    pub async fn account(&self) -> BpiResult<Value> {
+    pub async fn account(&self) -> BpiResult<models::game::OfficialAccount> {
         self.fetch(game::UP).await
     }
-    pub async fn detail(&self) -> BpiResult<Value> {
+    pub async fn detail(&self) -> BpiResult<models::game::GameDetail> {
         self.fetch(game::DETAIL).await
     }
-    pub async fn wiki(&self) -> BpiResult<Value> {
+    pub async fn wiki(&self) -> BpiResult<models::game::Wiki> {
         self.fetch(game::WIKI).await
     }
-    pub async fn videos(&self) -> BpiResult<Value> {
+    pub async fn videos(&self) -> BpiResult<models::game::GameVideos> {
         self.fetch(game::VIDEOS).await
     }
-    pub async fn score(&self) -> BpiResult<Value> {
-        self.fetch(game::SCORE).await
+    /// 直接从游戏详情读取评分和评论数。已取得详情时可调用 GameInfo::score。
+    pub async fn score(&self) -> BpiResult<models::game::Score> {
+        Ok(self.info().await?.score())
     }
-    pub async fn comments(&self) -> BpiResult<Value> {
+    pub async fn comments(&self) -> BpiResult<Vec<models::game::GameComment>> {
         self.fetch(game::COMMENT).await
+    }
+}
+
+#[cfg(feature = "user")]
+impl crate::user::UserClient<'_> {
+    /// 查看公开相簿，页码从 1 开始。条目包含原图地址及像素尺寸。
+    pub async fn album(&self, mid: crate::ids::Mid, page: Page) -> BpiResult<models::album::Album> {
+        self.client
+            .typed(super::typed::user::ALBUM)
+            .params(&json!({"uid":mid,"page_num":page.number,"page_size":page.size,"biz":"all"}))?
+            .read()
+            .await
+    }
+
+    /// 按发布时间读取指定用户的专栏。请求由当前会话自动完成 WBI 签名。
+    pub async fn articles(
+        &self,
+        mid: crate::ids::Mid,
+        page: Page,
+    ) -> BpiResult<models::user::Articles> {
+        self.client.typed(super::typed::user::ARTICLE)
+            .params(&json!({"mid":mid,"pn":page.number,"ps":page.size,"sort":"publish_time","web_location":"444.8"}))?.read().await
+    }
+}
+
+#[cfg(feature = "dynamic")]
+impl crate::dynamic::DynamicClient<'_> {
+    /// 查看公开空间动态。首页用 None，后续页传上次的 offset。
+    pub async fn space_feed(
+        &self,
+        mid: crate::ids::Mid,
+        offset: Option<&str>,
+    ) -> BpiResult<crate::dynamic::all::DynamicAllData> {
+        self.client.typed(super::typed::user::DYNAMIC_NEW)
+            .params(&json!({"host_mid":mid,"offset":offset.unwrap_or_default(),"timezone_offset":-480,"features":"itemOpusStyle"}))?.read().await
     }
 }
 
@@ -162,45 +202,54 @@ pub enum Decision {
     Undecided = 14,
 }
 impl Jury<'_> {
-    pub async fn blocked(&self, source: u32, reason: u32, page: NonZeroU32) -> BpiResult<Value> {
+    pub async fn blocked(
+        &self,
+        source: u32,
+        reason: u32,
+        page: NonZeroU32,
+    ) -> BpiResult<Vec<models::black_room::BlockRecord>> {
         self.0
-            .api(black_room::INFO)
+            .typed(black_room::INFO)
             .query(&json!({"btype":source,"otype":reason,"pn":page}))?
             .read()
             .await
     }
-    pub async fn blocked_detail(&self, id: u64) -> BpiResult<Value> {
+    pub async fn blocked_detail(&self, id: u64) -> BpiResult<models::black_room::BlockRecord> {
         self.0
-            .api(black_room::DETAIL)
+            .typed(black_room::DETAIL)
             .query(&[("id", positive(id)?)])?
             .read()
             .await
     }
-    pub async fn cases(&self, page: Page) -> BpiResult<Value> {
+    pub async fn cases(&self, page: Page) -> BpiResult<models::black_room::CaseList> {
         self.0
-            .api(black_room::JURY_CASE_LIST)
+            .typed(black_room::JURY_CASE_LIST)
             .query(&[("pn", page.number), ("ps", page.size)])?
             .read()
             .await
     }
-    pub async fn detail(&self, id: &str) -> BpiResult<Value> {
+    pub async fn detail(&self, id: &str) -> BpiResult<models::black_room::Case> {
         self.0
-            .api(black_room::JURY_DETAIL)
+            .typed(black_room::JURY_DETAIL)
             .query(&[("case_id", text(id)?)])?
             .read()
             .await
     }
-    pub async fn opinions(&self, id: &str, page: Page) -> BpiResult<Value> {
+    pub async fn opinions(
+        &self,
+        id: &str,
+        page: Page,
+    ) -> BpiResult<models::black_room::OpinionPage> {
         self.0
-            .api(black_room::JURY_OPINION)
+            .typed(black_room::JURY_OPINION)
             .query(&json!({"case_id":text(id)?,"pn":page.number,"ps":page.size}))?
             .read()
             .await
     }
     /// 领取下一个案件会改变任务分配。
-    pub async fn claim_case(&self) -> BpiResult<Option<Value>> {
+    pub async fn claim_case(&self) -> BpiResult<Option<models::black_room::CaseAssignment>> {
         self.0
-            .api(black_room::JURY_NEXT_CASE)
+            .typed(black_room::JURY_NEXT_CASE)
             .execute(Risk::Action)
             .await
     }
@@ -211,9 +260,9 @@ impl Jury<'_> {
         reason: &str,
         insider: bool,
         anonymous: bool,
-    ) -> BpiResult<Option<Value>> {
+    ) -> BpiResult<Acknowledged> {
         self.0
-            .api(black_room::JURY_VOTE)
+            .typed(black_room::JURY_VOTE)
             .body(&json!({
                 "case_id":text(id)?,
                 "vote":decision as u8,
@@ -282,26 +331,25 @@ impl Poll<'_> {
     }
 }
 impl Votes<'_> {
-    pub async fn info(&self, id: u64) -> BpiResult<Value> {
+    pub async fn info(&self, id: u64) -> BpiResult<models::vote::Vote> {
         self.0
-            .api(vote::VOTE_INFO)
+            .typed(vote::VOTE_INFO)
             .query(&[("vote_id", positive(id)?)])?
             .read()
             .await
     }
     pub async fn create(&self, poll: &Poll<'_>) -> BpiResult<VoteReceipt> {
         self.0
-            .api(vote::CREATE)
+            .typed(vote::CREATE)
             .body(&poll.fields()?)?
             .execute(Risk::Action)
-            .await?
-            .ok_or_else(crate::BpiError::missing_data)
+            .await
     }
-    pub async fn update(&self, id: u64, poll: &Poll<'_>) -> BpiResult<Option<Value>> {
+    pub async fn update(&self, id: u64, poll: &Poll<'_>) -> BpiResult<Acknowledged> {
         let mut fields = poll.fields()?;
         fields.insert("info[vote_id]".to_owned(), positive(id)?.to_string());
         self.0
-            .api(vote::UPDATE)
+            .typed(vote::UPDATE)
             .body(&fields)?
             .execute(Risk::Action)
             .await
@@ -323,16 +371,16 @@ pub struct WatchRoom<'a> {
     id: NonZeroU64,
 }
 impl WatchRoom<'_> {
-    pub async fn info(&self) -> BpiResult<Value> {
+    pub async fn info(&self) -> BpiResult<models::watchroom::RoomInfo> {
         self.client
-            .api(watchroom::INFO)
+            .typed(watchroom::INFO)
             .query(&json!({"room_id":self.id,"platform":"web"}))?
             .read()
             .await
     }
-    pub async fn season(&self, season: u64, episode: u64) -> BpiResult<Value> {
+    pub async fn season(&self, season: u64, episode: u64) -> BpiResult<models::watchroom::Season> {
         self.client
-            .api(watchroom::SEASON)
+            .typed(watchroom::SEASON)
             .query(&json!({
                 "room_id":self.id,
                 "platform":"web",
@@ -342,22 +390,26 @@ impl WatchRoom<'_> {
             .read()
             .await
     }
-    fn action(&self, ep: Endpoint, mut data: Value) -> BpiResult<Call<'_>> {
+    fn action<T>(
+        &self,
+        ep: TypedEndpoint<T, Operation>,
+        mut data: Value,
+    ) -> BpiResult<TypedCall<'_, T, Operation>> {
         data["room_id"] = json!(self.id);
         data["platform"] = json!("web");
-        self.client.api(ep).body(&data)
+        self.client.typed(ep).body(&data)
     }
-    pub async fn join(&self, token: &str) -> BpiResult<Option<Value>> {
+    pub async fn join(&self, token: &str) -> BpiResult<Acknowledged> {
         self.action(watchroom::JOIN, json!({"token":token}))?
             .execute(Risk::Action)
             .await
     }
-    pub async fn set_public(&self, public: bool) -> BpiResult<Option<Value>> {
+    pub async fn set_public(&self, public: bool) -> BpiResult<Acknowledged> {
         self.action(watchroom::OPEN, json!({"is_open":u8::from(public)}))?
             .execute(Risk::Action)
             .await
     }
-    pub async fn progress(&self, state: Playback, seconds: u64) -> BpiResult<Option<Value>> {
+    pub async fn progress(&self, state: Playback, seconds: u64) -> BpiResult<Acknowledged> {
         self.action(
             watchroom::PROGRESS,
             json!({"status":state as u8,"progress":seconds}),
@@ -365,12 +417,12 @@ impl WatchRoom<'_> {
         .execute(Risk::Action)
         .await
     }
-    pub async fn remove_member(&self, mid: u64) -> BpiResult<Option<Value>> {
+    pub async fn remove_member(&self, mid: u64) -> BpiResult<Acknowledged> {
         self.action(watchroom::KICKOUT, json!({"mid":positive(mid)?}))?
             .execute(Risk::Action)
             .await
     }
-    pub async fn set_episode(&self, season: u64, episode: u64) -> BpiResult<Option<Value>> {
+    pub async fn set_episode(&self, season: u64, episode: u64) -> BpiResult<Acknowledged> {
         self.action(
             watchroom::SET_SEASON,
             json!({"season_id":positive(season)?,"episode_id":positive(episode)?}),
@@ -383,7 +435,7 @@ impl WatchRoom<'_> {
         &self,
         timestamp_ms: NonZeroU64,
         message: &str,
-    ) -> BpiResult<Option<Value>> {
+    ) -> BpiResult<Acknowledged> {
         self.send(
             &timestamp_ms.to_string(),
             0,
@@ -397,7 +449,7 @@ impl WatchRoom<'_> {
         request_id: &str,
         content_type: u32,
         content: &str,
-    ) -> BpiResult<Option<Value>> {
+    ) -> BpiResult<Acknowledged> {
         self.action(
             watchroom::SEND,
             json!({
@@ -427,10 +479,10 @@ mod tests {
             watchroom::PROGRESS,
             json!({"status": Playback::Paused as u8,"progress":0}),
         )?;
-        assert_eq!(action.body["room_id"], u64::MAX);
-        assert_eq!(action.body["status"], 0);
-        assert_eq!(action.body["platform"], "web");
-        assert!(action.guard(Risk::Action).is_err());
+        assert_eq!(action.request.body["room_id"], u64::MAX);
+        assert_eq!(action.request.body["status"], 0);
+        assert_eq!(action.request.body["platform"], "web");
+        assert!(action.request.guard(Risk::Action).is_err());
         Ok(())
     }
 

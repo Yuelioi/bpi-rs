@@ -7,6 +7,40 @@ mod registry;
 use bpi_rs::{ApiEnvelope, BpiError, BpiResult, search::hot::HotWordDataResponse};
 use serde::de::DeserializeOwned;
 
+/// 对同方法、同地址的协议绑定再做一次校验。与契约专用模型共用原始响应。
+/// 未收录的独立 SDK 接口没有对应绑定，由契约本身校验。
+pub fn validate_binding(
+    contract: &crate::endpoint_contract::EndpointContract,
+    bytes: &[u8],
+) -> BpiResult<Option<&'static str>> {
+    use crate::contract::HttpMethod;
+    use bpi_rs::api::{ALL, Reply};
+    let method = match contract.request.method {
+        HttpMethod::Get => "GET",
+        HttpMethod::Post => "POST",
+    };
+    let Some(ep) = ALL
+        .iter()
+        .find(|ep| ep.method() == method && ep.url() == contract.request.url.as_str())
+    else {
+        return Ok(None);
+    };
+    let model = ep
+        .response_model()
+        .ok_or_else(|| BpiError::parse("接口缺少协议模型"))?;
+    let raw;
+    let input = if ep.reply() == Reply::Bytes {
+        raw = binary::protobuf(bytes)?;
+        &raw[..]
+    } else {
+        bytes
+    };
+    model
+        .validate(input)
+        .map_err(|err| sanitized(err, model.name))?;
+    Ok(Some(ep.name()))
+}
+
 /// 验证实时探针取得的 JSON 或二进制封装。
 pub fn parse_registered_response_model(model: &str, body: &serde_json::Value) -> BpiResult<bool> {
     parse_registered_model(model, &serde_json::to_vec(body)?)
@@ -16,7 +50,12 @@ pub fn parse_registered_response_model(model: &str, body: &serde_json::Value) ->
 pub fn parse_registered_model(model: &str, bytes: &[u8]) -> BpiResult<bool> {
     let decode = registry::decoder(model)?;
     // serde 的原始错误可能包含响应中的字符串，只报告类型和位置。
-    decode(bytes).map_err(|err| match err {
+    decode(bytes).map_err(|err| sanitized(err, model))?;
+    Ok(true)
+}
+
+fn sanitized(err: BpiError, model: &str) -> BpiError {
+    match err {
         BpiError::Decode { source } => BpiError::parse(format!(
             "契约响应与 {model} 不匹配（第 {} 行，第 {} 列）",
             source.line(),
@@ -25,8 +64,7 @@ pub fn parse_registered_model(model: &str, bytes: &[u8]) -> BpiResult<bool> {
         BpiError::ResponseDecode { .. } => BpiError::parse(format!("契约响应与 {model} 不匹配")),
         BpiError::Api { code, .. } => BpiError::from_code(code),
         other => other,
-    })?;
-    Ok(true)
+    }
 }
 
 fn required<T: DeserializeOwned>(bytes: &[u8]) -> BpiResult<()> {

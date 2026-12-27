@@ -6,7 +6,7 @@ use bpi_probe::batch::probe_contract_for_case;
 use bpi_probe::contract::validate_code;
 use bpi_probe::endpoint_contract::EndpointContract;
 use bpi_probe::flow::ProbeFlow;
-use bpi_probe::model::parse_registered_model;
+use bpi_probe::model::{parse_registered_model, validate_binding};
 use bpi_probe::sanitize::audit_value;
 
 #[test]
@@ -23,6 +23,8 @@ fn contract_runner_validates_committed_contracts() -> Result<(), Box<dyn std::er
     );
 
     let mut checked_fixtures = 0usize;
+    let mut bound_routes = std::collections::BTreeSet::new();
+    let mut bound_fixtures = 0usize;
     let mut parsed_models = 0usize;
     let mut declared_models = 0usize;
     for path in contract_files(root)? {
@@ -78,6 +80,12 @@ fn contract_runner_validates_committed_contracts() -> Result<(), Box<dyn std::er
                     });
                 assert!(verified, "模型未执行 {model} {}", fixture_path.display());
                 parsed_models += 1;
+                if let Some(name) = validate_binding(&contract, &fixture_bytes)
+                    .unwrap_or_else(|e| panic!("协议回放失败 {} {e}", fixture_path.display()))
+                {
+                    bound_routes.insert(name);
+                    bound_fixtures += 1;
+                }
             } else {
                 assert!(
                     case.response.error.is_some()
@@ -94,6 +102,11 @@ fn contract_runner_validates_committed_contracts() -> Result<(), Box<dyn std::er
 
     assert!(checked_fixtures > 0, "没有检查到任何 fixture");
     assert_eq!(declared_models, parsed_models);
+    assert!(!bound_routes.is_empty());
+    println!(
+        "按 {} 个同址协议模型复核 {bound_fixtures} 份回执",
+        bound_routes.len()
+    );
     println!("已验证 {checked_fixtures} 个响应样本，其中 {parsed_models} 个按 SDK 类型解析");
     assert!(parsed_models > 0, "没有解析到任何已注册模型");
     Ok(())

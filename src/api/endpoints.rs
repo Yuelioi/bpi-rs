@@ -84,7 +84,7 @@ endpoints! {
         INDEX: GET "https://api.bilibili.com/pgc/season/index/result", Public Query None Plain Envelope false "order,sort,page,season_type,pagesize,type|" => "bangumi.info.index";
         LONG_COMMENT: GET "https://api.bilibili.com/pgc/review/long/list", Public Query None Plain Envelope false "media_id,ps,sort,cursor|" => "bangumi.info.long_comment";
         META: GET "https://api.bilibili.com/pgc/review/user", Public Query None Plain Envelope false "media_id|" => "bangumi.info.meta";
-        PLAYURL: GET "https://api.bilibili.com/pgc/player/web/v2/playurl", Public Query None Plain Envelope false "avid,cid,qn,otype,fnval,platform|" => "bangumi.info.playurl";
+        PLAYURL: GET "https://api.bilibili.com/pgc/player/web/v2/playurl", Public Query None Plain Envelope false "avid,cid,ep_id,season_id,qn,otype,fnver,fnval,platform|" => "bangumi.info.playurl";
         RELATE_VIDEO: GET "https://api.bilibili.com/x/web-interface/tag/top?pn=10&ps=24&tid=8583026", Public Query None Plain Envelope false "tid,ps,sort,cursor|" => "bangumi.info.relate_video";
         SEASON_STATUS: GET "https://api.bilibili.com/pgc/web/season/stat", Public Query None Plain Envelope false "season_id|" => "bangumi.info.season_status";
         SHORT_COMMENT: GET "https://api.bilibili.com/pgc/review/short/list", Public Query None Plain Envelope false "media_id,ps,sort,cursor|" => "bangumi.info.short_comment";
@@ -169,7 +169,7 @@ endpoints! {
         ATTENTION_LIVE: GET "https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/w_live_users", Private Query None Plain Envelope true "size|" => "dynamic.info.attention_live";
         ATTENTION_NEW_DYNAMIC: GET "https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/w_dyn_uplist", Private Query None Plain Envelope true "|" => "dynamic.info.attention_new_dynamic";
         DELETE: POST "https://api.vc.bilibili.com/dynamic_svr/v1/dynamic_svr/rm_dynamic", Action Form Body Plain Envelope true "|dynamic_id" => "dynamic.operate.delete";
-        DETAIL: GET "https://api.bilibili.com/x/polymer/web-dynamic/v1/detail", Public Query None Wbi Envelope false "timezone_offset,dynamic_id,features,x-bili-device-req-json,x-bili-web-req-json|" => "dynamic.info.detail";
+        DETAIL: GET "https://api.bilibili.com/x/polymer/web-dynamic/v1/detail", Public Query None Wbi Envelope false "timezone_offset,id,features,x-bili-device-req-json,x-bili-web-req-json|" => "dynamic.info.detail";
         DYNAMIC_PAGE_INFO: GET "https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all", Private Query None Plain Envelope true "timezone_offset,type,page,features,offset,host_mid|" => "dynamic.info.dynamic_page_info";
         DYNAMIC_PAGE_UPS_INFO: GET "https://api.bilibili.com/x/polymer/web-dynamic/v1/portal", Private Query None Plain Envelope true "|" => "dynamic.info.dynamic_page_UPs_info";
         GET_REPOST: GET "https://api.vc.bilibili.com/dynamic_repost/v1/dynamic_repost/repost_detail", Public Query None Plain Envelope false "dynamic_id,offset|" => "dynamic.info.repost";
@@ -262,7 +262,7 @@ endpoints! {
         FANS_MEDAL_RANK: GET "https://api.live.bilibili.com/rankdb/v1/RoomRank/webMedalRank", Public Query None Plain Envelope false "roomid,ruid|" => "live.info.fans_medal_rank";
         FAN_MODEL: GET "https://api.live.bilibili.com/xlive/app-ucenter/v1/fansMedal/panel", Private Query None Plain Envelope true "roomId,page,target_id,pageSize|" => "live.info.fan_model";
         FOLLOWERS_LIVE_INFO: GET "https://api.live.bilibili.com/xlive/app-interface/v1/relation/liveAnchor", Public Query None Plain Envelope false "filterRule,need_recommend|" => "live.info.followers_live_info";
-        FOLLOWERS_UNLIVE_INFO: GET "https://api.live.bilibili.com/xlive/app-interface/v1/relation/unliveAnchor", Public Query None Plain Envelope false "page,pagesize|" => "live.info.followers_unlive_info";
+        FOLLOWERS_UNLIVE_INFO: GET "https://api.live.bilibili.com/xlive/app-interface/v1/relation/unliveAnchor", Private Query None Plain Envelope true "page,pagesize|" => "live.info.followers_unlive_info";
         GAONENGBANG: GET "https://api.live.bilibili.com/xlive/general-interface/v1/rank/getOnlineGoldRank", Public Query None Plain Envelope false "roomId,page,ruid,pageSize|" => "live.info.gaonengbang";
         GENERAL_INFO: GET "https://api.live.bilibili.com/xlive/fuxi-interface/general/half/initial", Private Query Query Plain Envelope true "actId,roomId,uid,csrf,csrf_token|" => "live.info.general_info";
         GIFT_COMMON: GET "https://api.live.bilibili.com/xlive/web-room/v1/giftPanel/giftData", Public Query None Plain Envelope false "room_id,platform,source,area_id,area_parent_id|" => "live.info.gift_common";
@@ -270,7 +270,7 @@ endpoints! {
         GIFT_SPECIAL: GET "https://api.live.bilibili.com//xlive/web-room/v1/giftPanel/tabRoomGiftList", Public Query None Plain Envelope false "room_id,platform,source,tab_id,build,area_id,area_parent_id|" => "live.info.gift_special";
         HEARTBEAT_WEB: GET "https://live-trace.bilibili.com/xlive/rdata-interface/v1/heartbeat/webHeartBeat", Action Query None Plain Envelope false "pf,hb|" => "live.operate.heartbeat_web";
         LIVE_HISTORY: GET "https://api.live.bilibili.com/xlive/web-ucenter/v1/history/get_history_by_uid", Private Query None Plain Envelope true "|" => "live.info.live_history";
-        LIVE_INFO: GET "https://api.live.bilibili.com/xlive/web-ucenter/user/live_info", Public Query None Plain Envelope false "|" => "live.info.live_info";
+        LIVE_INFO: GET "https://api.live.bilibili.com/xlive/web-ucenter/user/live_info", Private Query None Plain Envelope true "|" => "live.info.live_info";
         POPULAR_TICKET: GET "https://api.live.bilibili.com/xlive/general-interface/v1/rank/getUserPopularTicketsNum", Private Query None Plain Envelope true "ruid,source|" => "live.info.popular_ticket";
         RECEIVE_REWARD: POST "https://api.live.bilibili.com/xlive/activity-interface/v2/spec-act/sep-guard/receive/awards", Action Form Body Plain Envelope true "|ruid,receive_type" => "live.operate.receive_reward";
         ROOM_INFO: GET "https://api.live.bilibili.com/xlive/web-room/v1/index/getInfoByRoom", Public Query None Plain Envelope false "room_id|" => "live.info.room_info";
@@ -388,7 +388,7 @@ endpoints! {
     }
     show {
         BUYER_INFO: GET "https://show.bilibili.com/api/ticket/buyer/list", Private Query None Plain Ticket true "|" => "show.info.buyer_info";
-        GET: GET "https://show.bilibili.com/api/ticket/project/get", Public Query None Plain Ticket false "id|" => "show.info.get";
+        GET: GET "https://show.bilibili.com/api/ticket/project/get", Public Query None Plain Ticket false "id,project_id,version|" => "show.info.get";
         ORDER: POST "https://show.bilibili.com/api/ticket/order/createV2", Spending Json None Plain Ticket true "project_id|" => "show.operate.order";
         TOKEN: POST "https://show.bilibili.com/api/ticket/order/prepare", Spending Json None Plain Ticket true "|project_id,screen_id,sku_id" => "show.info.token";
     }
@@ -410,7 +410,7 @@ endpoints! {
     user {
         ALBUM: GET "https://api.vc.bilibili.com/link_draw/v1/doc/doc_list", Public Query None Plain Envelope false "uid,page_size,page_num,biz|" => "user.info.album";
         ALL_FOLLOWINGS: GET "https://api.bilibili.com/x/web-interface/attentions", Private Query None Plain Envelope true "mid|" => "user.info.all_followings";
-        ARTICLE: GET "https://api.bilibili.com/x/space/wbi/article", Public Query None Plain Envelope false "mid,ps,pn,sort|" => "user.info.article";
+        ARTICLE: GET "https://api.bilibili.com/x/space/wbi/article", Public Query None Wbi Envelope false "mid,ps,pn,sort,web_location|" => "user.info.article";
         ARTICLE_LISTS: GET "https://api.bilibili.com/x/article/up/lists", Public Query None Plain Envelope false "mid,sort|" => "user.info.article_lists";
         AUDIO: GET "https://api.bilibili.com/audio/music-service/web/song/upper", Public Query None Plain Envelope false "uid,ps,pn,order|" => "user.info.audio";
         BANGUMI: GET "https://api.bilibili.com/x/space/bangumi/follow/list", Public Query None Plain Envelope false "vmid,pn,ps,type,follow_status|" => "user.info.bangumi";
@@ -463,7 +463,7 @@ endpoints! {
         SET_SPACE_NOTICE: POST "https://api.bilibili.com/x/space/notice/set", Action Form Body Plain Envelope true "|notice,csrf" => "user.operate.set_space_notice";
         SET_USER_SUBSCRIBE_GROUP: POST "https://api.bilibili.com/x/relation/tags/addUsers", Action Form Body Plain Envelope true "|fids,tagids" => "user.operate.set_user_subscribe_group";
         SPACE_NOTICE: GET "https://api.bilibili.com/x/space/notice", Public Query None Plain Envelope false "mid|" => "user.info.space_notice";
-        TOP_FOLLOWERS: GET "https://member.bilibili.com/x/web/data/fan", Public Query None Plain Envelope false "t|" => "user.info.top_followers";
+        TOP_FOLLOWERS: GET "https://member.bilibili.com/x/web/data/fan", Private Query None Plain Envelope true "t|" => "user.info.top_followers";
         UPLIKEIMG: GET "https://api.bilibili.com/x/web-interface/view/uplikeimg", Private Query None Plain Envelope true "aid,vmid|" => "user.info.uplikeimg";
         UPOWER_QA_DETAIL: GET "https://api.bilibili.com/x/upower/qa/info", Private Query None Plain Envelope true "qa_id,t|" => "user.info.upower_qa_detail";
         UPOWER_QA_LIST: GET "https://api.bilibili.com/x/upower/qa/list", Private Query None Plain Envelope true "up_mid,anchor,privilege_type,fans_filter,up_filter,ps,t|" => "user.info.upower_qa_list";
@@ -500,7 +500,7 @@ endpoints! {
         LIKE: POST "https://api.bilibili.com/x/web-interface/archive/like", Action Form Body Plain Envelope true "|aid,bvid,like" => "video.operate.like";
         ONLINE: GET "https://api.bilibili.com/x/player/online/total", Public Query None Plain Envelope false "aid,bvid,cid|" => "video.info.online";
         PAGES: GET "https://api.bilibili.com/x/player/pagelist", Public Query None Plain Envelope false "aid,bvid|" => "video.info.pages";
-        PBP: GET "https://bvc.bilivideo.com/pbp/data", Public Query None Plain Bytes false "cid,bvid,aid|" => "video.info.pbp";
+        PBP: GET "https://bvc.bilivideo.com/pbp/data", Public Query None Plain Document false "cid,bvid,aid|" => "video.info.pbp";
         PLAYURL: GET "https://api.bilibili.com/x/player/wbi/playurl", Public Query None Plain Envelope false "avid,cid,qn,otype,fnval,platform|" => "video.info.playurl";
         PRIVATE_NOTES: GET "https://api.bilibili.com/x/note/list/archive", Private Query None Plain Envelope true "oid,oid_type|" => "video.info.private_notes";
         PUBLIC_NOTES: GET "https://api.bilibili.com/x/note/publish/list/archive", Private Query None Plain Envelope true "oid,oid_type,pn,ps|" => "video.info.public_notes";

@@ -14,7 +14,7 @@ pub(crate) fn decode<T: DeserializeOwned>(body: &Bytes) -> BpiResult<T> {
 pub(crate) enum Receipt {
     Standard,
     /// 创作中心只认 code，失败消息可能包含用户输入或临时地址。
-    #[cfg(feature = "creativecenter")]
+    #[cfg(any(feature = "creativecenter", feature = "api"))]
     Publishing,
 }
 
@@ -31,7 +31,7 @@ impl Receipt {
         let head: RawEnvelope<IgnoredAny> = serde_json::from_slice(body)?;
         let code = match self {
             Self::Standard => head.business_code(),
-            #[cfg(feature = "creativecenter")]
+            #[cfg(any(feature = "creativecenter", feature = "api"))]
             Self::Publishing => head.code.filter(|_| head.business_code().is_some()),
         }
         .ok_or_else(|| {
@@ -48,7 +48,7 @@ impl Receipt {
                 .or(head.msg)
                 .or(head.show_msg)
                 .unwrap_or_default(),
-            #[cfg(feature = "creativecenter")]
+            #[cfg(any(feature = "creativecenter", feature = "api"))]
             Self::Publishing => String::new(),
         };
         Ok(ApiEnvelope {
@@ -102,7 +102,7 @@ mod tests {
         }
         Ok(())
     }
-    #[cfg(feature = "creativecenter")]
+    #[cfg(any(feature = "creativecenter", feature = "api"))]
     #[test]
     fn publishing_requires_code_and_does_not_echo_input() -> BpiResult<()> {
         assert!(

@@ -9,7 +9,8 @@
 
 ### 新增能力
 
-- [按接口查调用方式](docs/api-coverage.md) · 对照 bilibili-api-python 17.4.2 的 451 组 HTTP 方法与地址，可按 [Python 原名](docs/api-routes.md) 找 Rust 入口。游戏、风纪、投票、一起看等有专用方法。部分旧地址会返回 404，使用前请核对目标接口。
+- [直接拿到 Rust 结构体](docs/api-coverage.md) · 对照 bilibili-api-python 17.4.2 的 451 组请求，默认构建可直接推断返回类型。按 [Python 原名](docs/api-routes.md) 查入口、权限和所需功能。部分旧地址已经失效，请先看[可用方法与限制](docs/api-coverage.md#已知限制)。
+- [读取视频弹幕](src/danmaku/proto.rs) · 可直接读取分段中的弹幕内容、发送时间与播放进度，也能保留原始 protobuf 字节。
 - [实时接收直播弹幕](docs/live-socket.md) · 订阅直播间事件，处理人气、断线和压缩消息。
 - [大文件投稿](docs/creator-publishing.md) · 支持选择 UPOS 线路、并发上传和加密断点续传。
 
@@ -161,6 +162,10 @@ BPI_RUN_EXAMPLE=1 cargo run --example module_clients
 
 | 调用位置 | 需要处理的变化 |
 | --- | --- |
+| 协议调用 | `client.typed(api::typed::game::INFO)` 从常量推断响应模型。需要自定义字段时可继续使用 `client.api(api::game::INFO)`。 |
+| 游戏、风纪、投票、一起看和展出 | 业务方法返回具体模型，原先按 JSON 键访问的代码需要改用字段，例如 `game.info().await?.grade`。无数据的确认型操作请检查 `Result`。 |
+| 直播礼物和分区新稿 | `gift_types()` 读取当前 PC 礼物目录，`region_dynamic()` 读取分区最新投稿。已失效的历史地址不会被自动重试。 |
+| 动态正文 | `DynamicDetailItem.modules` 和 `DynamicItem.modules` 改用 `DynamicModules`。从 `module_dynamic`、`module_author`、`module_stat` 读取正文、作者、互动信息。图片可用 `dynamic().pics(...)` 获取。 |
 | 动态与图文 | `DynamicNavItem.type_num` 从 `u8` 扩至 `u32`。`SpaceData.update_num` 改为 `Option<u32>`，可用 `if let Some(count)` 区分未返回与零次更新。 |
 | 转发、合集和投稿列表 | 转发头像框的过期时间和新版 ID 可读取数字或十进制字符串。部分列表在无数据时返回 `null`，SDK 将这些明确的空列表返回为 `Vec::new()`。 |
 | 创作中心统计 | `article_trend()`、`play_source()` 在暂无统计时返回 `Ok(None)`。列表项的 `ArcAudit.stat` 也可能为空。 |
@@ -295,7 +300,7 @@ if status.code == 0 {
 
 | 文档 | 内容 |
 | --- | --- |
-| [协议入口速查](docs/api-routes.md) | 查看参数位置、风险、登录要求、Python 定义名和同地址契约。详见[调用与验证](docs/api-coverage.md)。 |
+| [协议入口速查](docs/api-routes.md) | 查看参数位置、返回类型、功能开关、风险、登录要求、Python 定义名和同地址契约。详见[调用与验证](docs/api-coverage.md)。 |
 | [API 索引](docs/api-index.md) | 自动生成的接口清单，包含函数说明、风险分类、profiles、URL、契约路径和 Rust 模型，可作为 AI 理解本仓库 API 的接口地图。 |
 | [开发和验证](docs/development.md) | 本地检查、Taskfile 入口、API 索引生成、只读 Probe、账号配置和风险门控。 |
 | [视频上传、云草稿与投稿](docs/creator-publishing.md) | 查权限和创作声明，校验话题、标题与视频，获取标签、分区和双尺寸封面推荐。可分步保存云草稿、投递和编辑，修改标签时保留已有话题。 |

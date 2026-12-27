@@ -32,7 +32,23 @@ impl BinaryResponse<'_> {
     }
 }
 
-// 历史 XML 接口原样返回字节，其他分段接口返回 protobuf。
+pub(super) fn protobuf(bytes: &[u8]) -> BpiResult<Vec<u8>> {
+    let capture = unpack(bytes)?;
+    if capture.content_type != "application/octet-stream" {
+        return Err(BpiError::parse("弹幕 Protobuf 内容类型不匹配"));
+    }
+    capture.decode()
+}
+
+pub(super) fn segment(bytes: &[u8]) -> BpiResult<()> {
+    bpi_rs::danmaku::DanmakuSegment::from_slice(&protobuf(bytes)?).map(drop)
+}
+
+pub(super) fn view(bytes: &[u8]) -> BpiResult<()> {
+    bpi_rs::danmaku::DanmakuView::from_slice(&protobuf(bytes)?).map(drop)
+}
+
+// 仅保留原始字节的历史接口。
 pub(super) fn raw(bytes: &[u8]) -> BpiResult<()> {
     let capture = unpack(bytes)?;
     if !matches!(

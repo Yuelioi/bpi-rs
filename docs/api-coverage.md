@@ -1,52 +1,101 @@
 # 怎样找到并验证一个接口
 
-默认功能已包含 `api`。关闭默认功能时，在依赖中启用 `features = ["api"]`。上传和直播长连接分别启用 `creativecenter` 和 `live`。
-
-- 已知业务名称，可以先搜[类型化 API 索引](api-index.md)。例如视频投稿从[上传和投稿指南](creator-publishing.md)开始，接收实时弹幕见[直播连接指南](live-socket.md)。
-- 已知 Python 协议名，可以搜[协议入口速查](api-routes.md)或调用 `Endpoint::from_reference`。多个原名可能指向同一入口。
-- 协议层允许指定自己的 serde 响应类型。直接使用 `serde_json::Value` 时只验证业务码及数据是否存在，不检查各字段类型。
+- 先查[业务客户端](api-index.md)。投稿见[上传和投稿指南](creator-publishing.md)，实时弹幕见[直播连接指南](live-socket.md)。
+- 已知 Python 名称时，搜[协议入口速查](api-routes.md)。例如 `game.info.info` 对应 `api::typed::game::INFO`，直接返回 `GameInfo`。
+- 需要判断接口是否仍然可用时，先看[已知限制](#已知限制)。同一个需求在网页端和旧协议中可能使用不同的地址。
 
 ## 用法
 
+默认的 `full` 功能包含全部 451 组强类型响应绑定。精简构建至少启用 `api`。复用业务模块类型的绑定还需启用速查表列出的功能，例如 `api` 加 `video`。只启用 `api` 时能直接使用 299 组强类型绑定，仍能查到全部地址、参数与风险分类。
+
 ```rust,no_run
-use bpi_rs::{BpiClient, BpiResult, api::{self, Endpoint, services::{GameRank, Page}}};
-use serde_json::{Value, json};
+use bpi_rs::{BpiClient, BpiResult, api::{self, Endpoint, typed, services::Page}};
 
 async fn example() -> BpiResult<()> {
     let client = BpiClient::new()?;
-    let game = client.game(94)?;
-    let _detail = game.info().await?;
-    let _popular = client.game_rank(GameRank::Popular, Page::new(1, 10)?).await?;
 
+    // 业务方法能校验编号。拿到详情后，可在本地提取评分，无需再次请求。
+    let info = client.game(94)?.info().await?;
+    let _rating = info.score();
+
+    // 也可直接使用协议常量。下面展示同一查询的另一种写法。
+    let detail = client.typed(typed::game::INFO)
+        .query(&[("game_base_id", 94u64)])?
+        .read().await?;
+    let _name = detail.game_name;
+
+    // 如果入口名来自配置，可以查看当前构建是否启用了该模型。
     let ep = Endpoint::from_reference("game.info.info").unwrap();
     assert_eq!(ep, api::game::INFO);
-    let _data: Value = client.api(ep)
-        .params(&json!({"game_base_id": 94}))?
-        .read().await?;
+    let _model = ep.response_model().unwrap();
+    let _topics = client.search_topics("编程", Page::new(1, 5)?).await?;
     Ok(())
 }
 ```
 
 | 需要做的事 | 调用方式 |
 | --- | --- |
-| 游戏资料、排行榜与开测列表 | `client.game(id)?`、`game_rank`、`game_tests` |
-| 小黑屋和风纪委员会 | `client.jury().blocked(...)` 查公示，`cases` 查已有案件。`claim_case` 会领取任务。 |
-| 查询、创建和编辑投票 | `client.votes().info(id)`，创建与修改传 `Poll`。图片投票每个选项都需要图片。 |
-| 一起看 | `client.watch_room(id)?.info()` 查询，`create_watch_room` 和 `match_watch_room` 会改变房间状态。 |
-| 展出与票档 | `client.show_project(id)` 只查项目。订单准备和下单按消费类操作处理。 |
-| 其他协议 | `api::ALL` 枚举，`Endpoint::find("game.INFO")` 按 SDK 名称查找。固定地址、请求方法和风险不可由输入替换。 |
+| 视频统计与分镜 | `client.video().stats(params)` 返回统计，`snapshot(params, cid)` 返回分镜拼图及时间索引 |
+| 弹幕内容与设置 | `client.danmaku().segment(params)`、`history_segment(params)`、`view(params)` 解码 protobuf。需要原始字节时选用名称以 `_proto` 结尾的方法 |
+| 话题和动态 | `client.search_topics(keyword, page)` 查话题，`client.topic(id)?.cards(order, size, offset)` 查动态。投稿的话题请用 `client.creativecenter().search_topics(...)` |
+| 游戏 | `client.game(id)?.info()`、`score()`、`client.game_rank(...)` 和 `client.game_tests(...)` |
+| 小黑屋和风纪委员会 | `client.jury().blocked(...)` 查公示，`cases(page)` 查已有案件。`claim_case` 会领取任务 |
+| 投票 | `client.votes().info(id)` 查投票。创建与修改传 `Poll`，图片投票每个选项都要有图片 |
+| 一起看 | `client.watch_room(id)?.info()` 查询已有房间。创建、匹配和加入房间都会改变状态 |
+| 展出与票档 | `client.show_project(id)` 只查项目。订单准备和下单均属于消费类操作 |
 
-`params` 根据已知字段把值放入 URL 或正文，遇到未知字段会在本地拒绝。动态键、嵌套 JSON、分场景参数可显式传给 `query` 或 `body`。表单与 URL 仅接受标量，二进制文件通过 `file(reqwest::multipart::Part)` 指定。上传视频请使用专用的 UPOS 客户端。
+### 响应与错误
 
-`read::<T>()` 要求只读、业务成功且有 payload。部分校验操作成功时不含 data，可对已知场景用 `execute::<T>(Risk::Private)` 区分 `Ok(None)` 和错误。二进制回执用 `read_bytes()`。特殊回执可调用 `response(expected_risk)`，需自行核对业务码。
+`client.typed(入口).read()` 只允许读取。`Operation` 类型的常量没有 `read()` 方法。业务码失败时可用 `error.code()` 读取原始错误码。必需数据缺失会返回 `MissingData`，字段类型错误会返回解码错误。创作中心 JSON 需要明确的 `code`。
 
-`Risk::Public` 和 `Private` 为只读。会话、变更与消费操作分别要求 `Session`、`Action`、`Spending`，人工核对后显式调用。不要把任意外部字符串映射到 `execute(ep.risk())`。HTTP GET 也可能领取任务或发送心跳。应用签名接口需要调用方拥有合法的应用参数和签名，SDK 不提供应用密钥。
+- `T` 表示成功后必须返回指定类型的实体。模型只声明所需业务字段，服务端额外字段可被忽略。
+- `Option<T>` 区分实体和空数据。`Ok(None)` 表示平台确认成功但未返回内容，不能据此推断数值为零。
+- `Acknowledged` 只承诺业务状态成功。例如昵称检查成功时可以没有 `data`。写入涉及的对象和最终状态仍需回查。
+- 离线回放用 `typed::game::INFO.decode(bytes)`。按名称查找时用 `ep.response_model()`，得到的模型提供 `name` 和 `validate(bytes)`。关闭依赖功能时，查询模型返回 `None`。回放前请自行核对 HTTP 状态。
+- 自选 serde 模型用 `client.api(ep).read::<T>()`。原始响应可用 `read_bytes()` 或 `response(expected_risk)`。不要打印原始回执、账号字段或含签名的 URL。
+
+### 参数和权限
+
+`params` 按协议字段分配查询和正文，未知字段会在本地报错。可显式调用 `query` 或 `body`。表单与 URL 只接受标量，文件通过 `file(reqwest::multipart::Part)` 传入。视频上传请使用 UPOS 客户端。
+
+`Risk::Public` 和 `Private` 为只读。会话、变更与消费操作分别要求 `Session`、`Action`、`Spending`。核对账号、目标和后果后，才可调用 `execute` 并显式指定风险。不要将外部输入直接映射到 `execute(ep.risk())`。即使是 GET 也可能领取任务或发送心跳。操作结果未确认时先回查，避免重复发送。
 
 ## 覆盖范围
 
-比对基准是 [bilibili-api-python 17.4.2 发布包](https://pypi.org/project/bilibili-api-python/17.4.2/) 中的 43 份协议 JSON。468 个定义合并为 451 组方法与完整 URL，保留地址中原有的查询参数。每组有可构造的 Rust 请求、风险分类、登录要求和编解码方式。194 组公开读取，106 组登录读取，116 组变更，10 组消费，25 组会话。风险以 SDK 的业务判断为准。
+[参考发布包 17.4.2](https://pypi.org/project/bilibili-api-python/17.4.2/) 含 43 份协议 JSON。468 个名称按 HTTP 方法与完整 URL 合并为 451 组，保留地址自带参数。包括 191 组公开读取、109 组登录读取、116 组变更、10 组消费和 25 组会话。
 
-**接口收录、离线通过和在线成功分别统计。** 索引显示同方法同地址的独立契约。缺少契约的入口允许调用方提供响应模型。未逐一验证所有参数组合、上游旧路径及写入结果。原定义中包含已返回 404 的相册等地址，也有与现用协议不同的声明。例如撤回弹幕在该版本清单中登记成 GET，实际操作请用 `danmaku` 模块的 POST 方法。投稿标签检查使用当前 Web 端的 `tag` 字段。
+在 451 组绑定中，368 组返回具体数据，11 组允许没有数据，72 组仅确认操作或校验结果。举例来说，分享视频的回执按[社区协议说明](https://github.com/felix-huzongkai/bilibili-API-collect-fork/blob/master/docs/video/action.md)解析为当前分享次数。分享会改变平台数据，仅用合成回执验证。
+
+**协议绑定、离线验证、在线可用分别统计。** 同地址契约只证明指定样例。历史协议、无权限的响应和未实测的写操作仍需在使用场景中复核。原定义中撤回弹幕登记为 GET，实际操作请使用 `danmaku` 模块的 POST 方法。投稿标签检查使用当前 Web 端的 `tag` 字段。
+
+
+## 已知限制
+
+协议表保留参考包的原始目标。下表列出对应业务在只读复查中的表现。高层方法直接请求列出的服务，失败时不会自动换地址重试。HTTP 状态与 JSON 里的业务码分开记录。
+
+| 原入口或现象 | 使用建议 |
+| --- | --- |
+| `video.STAT`、`video.VIDEO_SNAPSHOT_PVIDEO` 返回 HTTP 404 | 用 `video().stats(...)` 读取视频信息中的统计，`video().snapshot(...)` 读取当前播放器分镜。已有详情可直接取 `stat` |
+| `live.gift_types`、`video_ranking.region_dynamic` 的原地址返回业务码 `-404` | `live().gift_types()` 现在从 PC 礼物目录取编号、名称与价格。`gift_catalog()` 保留完整配置。`video_ranking().region_dynamic(...)` 请求分区新稿。旧协议名 `video_zone.NEW` 仍指向原始地址 |
+| `album` 组的 6 个历史地址返回 HTTP 404 | 用户相册用 `user().album(mid, page)`，每个条目含图片和尺寸。旧相簿首页推荐、画师推荐及作品详情没有验证到等价入口 |
+| `user.DYNAMIC`、`dynamic.GET_REPOST`、`dynamic.LIKES` 返回 HTTP 404 | 空间动态用 `dynamic().space_feed(mid, offset)`，转发用 `forwards(...)`，互动列表用 `reactions(...)`。互动包括不同动作，需要按 `action` 区分 |
+| `dynamic.detail_pic` 原地址返回业务码 `-403` | `dynamic().pics(...)` 直接读取动态详情的图文卡片。已有动态详情时调用 `pictures()` 即可。图文正文是 `OpusResponse::Article`，跳转为 `Redirect`，SDK 不会自动跟随 |
+| `video_tag.GET_LIST` 和 `GET_HISTORY_LIST` 返回 HTTP 404 | 浏览话题可用 `search_topics(...)` 取得 **话题编号**，再用 `topic(id)?.cards(...)` 查热门或最新动态。视频标签 ID 不能直接当话题 ID 用 |
+| `game.SCORE` 和 `game.COMMENT` 返回业务码 `-1203` | 评分和评论数量用 `game(id)?.score()`。评论正文没有确认可用的入口 |
+| `audio.LIST_INFO_SONG_LIST` 返回 HTTP 404 | `audio().playlist(menu_id)` 从[移动网页歌单](https://wiki.biligame.com/tools/Widget%3ABiliau-aplayer)一次读取歌单说明和可见曲目。页面标注总数为 `menu.song_num`，当前可见条目数为 `songs.len()` |
+| `creative_center.DATA_UP_ARTICLE_SOURCE`、`search.CHANNEL`、`user.EVENTS`、`video.PBP` 返回 HTTP 404 | 分别影响专栏流量来源、频道搜索、创作日历和高能进度条。尚未确认同等功能的请求 |
+| `bangumi.COLLECTIVE_INFO_OVERSEA` 返回 HTTP 502 | 常规番剧资料可用 `bangumi().detail_by_season_id(...)`。海外资料仍未验证 |
+| `live_area.LIST` 返回 `-352`，漫画 `DETAIL`、`INDEX`、`EPISODE_IMAGES` 返回 `99` | 平台拒绝了这些请求。保留原码，未模拟浏览器验证或重发受限请求 |
+| `app.SPLASH_BRAND`、`watchroom.INFO`、`watchroom.SEASON`、`user.UPOWER_QA_DETAIL` 缺少前提 | 需要已获授权的应用签名、已有房间或可访问的提问。SDK 不提供应用密钥，探针不会创建房间或付费获取数据 |
+| `video.CID_INFO` 在第三方域名上 | 只接受一个非零公开 CID，不发送 Cookie、CSRF、站内来源头。是否可达取决于网络和第三方服务 |
+| 无数据的成功回执 | `common.NICKNAME_CHECK_NICKNAME` 仅返回确认。专栏排行、专栏管理、动态推荐话题、用户预约可能没有数据，此时返回 `Ok(None)`，实体字段仍需有内容的样例验证 |
+
+### 查到有效编号再请求详情
+
+- 风纪公示、个人案件、系列、图文、装扮活动和话题先查列表。活动详情使用同一条记录里的 `act_id` 与 `lottery_id`，案件使用本人已有的 `case_id`，图文列表的 `opus_id` 对应详情中的 `id_str`。
+- 投稿编辑预览和互动视频的作者接口使用本人稿件列表返回的 BV 号。普通稿件管理页与合集管理页字段不同。前者不会要求 `season_add_state`。
+- 番剧播放使用有权访问的剧集编号。音频 MV 列表可传空关键词，按标题筛选作者投稿时，空标题可查列表。专栏查询使用当前 WBI 请求，票务项目详情用 `show_project(id)` 组装必要字段。
+
 
 ## 持续检查
 
@@ -70,11 +119,19 @@ task verify_readonly
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 contracts
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 contracts --only video.collection.seasons_series_list,video.collection.series_info
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 creator
+BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 current --only current.dynamic.pictures,current.topic.latest
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 extended --only game.INFO,vote.VOTE_INFO
 ```
 
-`contracts` 用已有模型解析响应。按名称筛选契约时，身份检查会自动运行，使用列表返回值的详情接口应把前置列表一起列入。`creator` 补验投稿预检、线路、稿件等只读方法。`extended` 仅查没有同方法同地址 VIP 契约的协议入口，一项一次，先按需查前置资料。`all` 合并三者。部分业务客户端和协议入口指向同一服务，因此方法检查数不能当作独立 URL 数。
 
-验证器首先核对当前账号和 VIP 状态。缺少自有稿件、已有案件、房间或必要权限时跳过，不为验证而创建资源。遇到 429 立即停止，遇到 412 或指定业务限制码先暂停，第二次停止，不自动重试。恢复前先确认限制解除；`extended --after <协议名>` 仅检查给定入口之后的项目。不要重复请求已受限的接口。
+| 验证范围 | 检查内容 |
+| --- | --- |
+| `contracts` | 契约模型。若存在同方法同地址的协议绑定，同一回执还要通过协议解码器。筛选系列详情、动态图片时会带上列表查询 |
+| `creator` | 投稿模板、预检、线路和作者可读取的稿件等。不会创建草稿或投稿 |
+| `extended` | 没有同地址 VIP 契约的只读协议。需要详情编号时先取前置列表，验证实际响应类型 |
+| `current` | 现用业务方法。确认有效条目、匹配的编号、可读的分镜等。按方法名筛选时会包含必要的相册或话题搜索 |
+| `all` | 合并以上范围。不同业务方法可能共用一个地址，检查项数和 URL 数不能相加 |
 
-输出只有方法、分类、页数或错误码，不保存响应。结果为 `OK`、`SKIP`、`API`、`HTTP`、`EMPTY`、`DECODE`、`NETWORK` 或 `INVALID`。缺少必需数据记为 `EMPTY`，不会计入通过。`DONE` 表示跑到末尾，退出码 0 表示无失败项，1 表示完成但有失败，2 表示中止。跳过数单独报告。
+账号验证先检查当前登录与 VIP 状态。没有符合条件的内容或权限时跳过相关详情。出现 HTTP 429 立即停止，HTTP 412 或指定业务限制码首次出现后暂停，第二次停止，不自动重试。`extended --after <协议名>` 只运行该入口之后的项目，不会重建前半段的列表结果。需要单独重查某组时，先确认限制解除，再用 `--only` 指定详情名。
+
+结果标记为 `OK`、`SKIP`、`API`、`HTTP`、`EMPTY`、`DECODE`、`NETWORK` 或 `INVALID`。`ABSENT` 是明确允许无实体的成功回执，`EMPTY` 表示缺少必需数据。`FIELD` 只显示缺失的模型字段名。输出不保存原始响应。`DONE` 表示跑至末尾。退出码 0 表示无失败项，1 表示完成但有失败，2 表示中止，跳过数单列。

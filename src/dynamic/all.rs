@@ -16,7 +16,7 @@ pub struct DynamicAllData {
 pub struct DynamicItem {
     pub basic: Basic,
     pub id_str: String,
-    pub modules: serde_json::Value,
+    pub modules: super::modules::DynamicModules,
     #[serde(rename = "type")]
     pub type_field: String,
     pub visible: bool,

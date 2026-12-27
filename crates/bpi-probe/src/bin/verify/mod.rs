@@ -1,13 +1,17 @@
 use super::*;
 use bpi_probe::{
-    batch::probe_contracts_for_case, contract::ApiContract, model::parse_registered_response_model,
+    batch::probe_contracts_for_case,
+    contract::ApiContract,
+    model::{parse_registered_model, validate_binding},
     run::execute_contract,
 };
 use bpi_rs::ids::Bvid;
 use serde_json::json;
 use std::future::Future;
 mod creator;
+mod current;
 mod extended;
+pub use current::Current;
 pub use extended::{extra_plan, needs};
 
 pub fn priority(n: &str) -> u8 {
@@ -22,10 +26,25 @@ pub fn priority(n: &str) -> u8 {
         | "electric.remark_list"
         | "dynamic.feed_all" => 2,
         "creativecenter.season.info" => 3,
-        "video.collection.series_info" => 5,
+        "video.collection.series_info"
+        | "video.collection.series_archives"
+        | "dynamic.detail_pic" => 5,
         _ => 4,
     }
 }
+// 公开系列页。系列信息与视频列表都使用同一次列表查询返回的真实编号。
+const SERIES_OWNER: u64 = 698_029_620;
+
+pub fn prerequisite(name: &str) -> Option<&str> {
+    match name {
+        "video.collection.series_info" | "video.collection.series_archives" => {
+            Some("video.collection.seasons_series_list")
+        }
+        "dynamic.detail_pic" => Some("opus.space_feed"),
+        _ => None,
+    }
+}
+
 fn id(v: &Value) -> Option<u64> {
     v.as_u64().filter(|n| *n > 0)
 }
@@ -48,6 +67,7 @@ pub struct State {
     menu: Option<u64>,
     music: Option<String>,
     series: Option<u64>,
+    opus: Option<u64>,
 }
 impl State {
     fn observe(&mut self, n: &str, d: &Value) {
@@ -110,6 +130,16 @@ impl State {
                     .map(|((i, o), k)| (i, o, k))
             }
             "electric.remark_list" => self.remark = id(&d["list"][0]["id"]),
+            "opus.space_feed" => {
+                self.opus = d["items"].as_array().and_then(|items| {
+                    items
+                        .iter()
+                        .filter(|item| item["cover"].is_object())
+                        .find_map(|item| {
+                            item["opus_id"].as_str()?.parse().ok().filter(|id| *id > 0)
+                        })
+                })
+            }
             "dynamic.feed_all" => {
                 self.dynamic = d["items"]
                     .as_array()
@@ -122,6 +152,21 @@ impl State {
     fn bind(&self, n: &str, r: &mut ApiContract) -> Option<()> {
         let q = &mut r.request.query;
         match n {
+            "video.collection.seasons_series_list" => {
+                q.insert("mid".into(), SERIES_OWNER.to_string());
+                q.insert("page_size".into(), "20".into());
+            }
+            "video.collection.series_archives" => {
+                q.insert("mid".into(), SERIES_OWNER.to_string());
+                q.insert("series_id".into(), self.series?.to_string());
+            }
+            "opus.space_feed" => {
+                // 固定公开样例从首屏挑选带封面的图文，再按真实编号测试详情与图片。
+                q.insert("host_mid".into(), "2".into());
+            }
+            "dynamic.detail_pic" => {
+                q.insert("id".into(), self.opus?.to_string());
+            }
             "video.collection.series_info" => {
                 q.insert("series_id".into(), self.series?.to_string());
             }
@@ -175,6 +220,16 @@ impl State {
         Some(())
     }
 }
+// serde 的缺字段错误只包含模型声明的字段名。类型不符时原始消息可能含有私人值，严禁输出。
+fn missing_field(err: &serde_json::Error) -> Option<String> {
+    let msg = err.to_string();
+    let (key, _) = msg.strip_prefix("missing field `")?.split_once('`')?;
+    (!key.is_empty()
+        && key.len() <= 48
+        && key.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'))
+    .then(|| key.to_owned())
+}
+
 #[derive(Default)]
 pub struct Scan {
     pub ok: usize,
@@ -189,6 +244,11 @@ impl Scan {
     }
     async fn failure(&mut self, n: &str, e: BpiError) -> BpiResult<()> {
         self.failed += 1;
+        if let BpiError::Decode { source } = &e
+            && let Some(field) = missing_field(source)
+        {
+            println!("FIELD {n} {field}");
+        }
         if let Some(code) = e.code() {
             println!("API {n} {code}")
         } else if let Some(s) = e.http_status() {
@@ -279,7 +339,10 @@ impl Scan {
             {
                 return self.failure(n, BpiError::from_code(code)).await;
             }
-            if let Err(e) = parse_registered_response_model(model, &b) {
+            let input = serde_json::to_vec(&b)?;
+            if let Err(e) =
+                parse_registered_model(model, &input).and_then(|_| validate_binding(c, &input))
+            {
                 return self.failure(n, e).await;
             }
             let data = &b["data"];

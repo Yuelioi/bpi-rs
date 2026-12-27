@@ -137,6 +137,24 @@ impl<'a> DanmakuClient<'a> {
             .await
     }
 
+    /// 获取并解码指定分段的 Web 弹幕。
+    pub async fn segment(&self, params: DanmakuSegmentParams) -> BpiResult<super::DanmakuSegment> {
+        super::DanmakuSegment::from_slice(&self.web_seg_wbi_proto(params).await?)
+    }
+
+    /// 读取播放器的弹幕分段信息、数量和指令。
+    pub async fn view(&self, params: DanmakuWebViewParams) -> BpiResult<super::DanmakuView> {
+        super::DanmakuView::from_slice(&self.web_view_proto(params).await?)
+    }
+
+    /// 读取并解码指定日期的历史弹幕。
+    pub async fn history_segment(
+        &self,
+        params: DanmakuHistoryBytesParams,
+    ) -> BpiResult<super::DanmakuSegment> {
+        super::DanmakuSegment::from_slice(&self.web_history_seg_proto(params).await?)
+    }
+
     /// 获取 WBI 签名的实时 Web protobuf 弹幕分段字节。
     pub async fn web_seg_wbi_proto(&self, params: DanmakuSegmentParams) -> BpiResult<Bytes> {
         let signed = self.client.sign_wbi_params(params.query_pairs()).await?;

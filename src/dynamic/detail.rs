@@ -8,6 +8,29 @@ pub struct DynamicDetailData {
     pub item: DynamicDetailItem,
 }
 
+impl DynamicDetailData {
+    /// 使用当前动态的公开图文模块提取图片。没有图文数据时不推断为零张图片。
+    pub fn pictures(self) -> crate::BpiResult<Vec<DynamicPic>> {
+        let pictures = self
+            .item
+            .modules
+            .module_dynamic
+            .and_then(|content| content.major)
+            .and_then(|major| major.opus)
+            .and_then(|opus| opus.pics)
+            .ok_or(crate::BpiError::MissingData)?;
+        Ok(pictures
+            .into_iter()
+            .map(|picture| DynamicPic {
+                src: picture.url,
+                width: picture.width,
+                height: picture.height,
+                size: picture.size,
+            })
+            .collect())
+    }
+}
+
 /// 动态卡片内容，作为多个 API 的共享结构体
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct DynamicDetailItem {
@@ -15,7 +38,7 @@ pub struct DynamicDetailItem {
     pub id_str: String,
     pub basic: DynamicBasic,
 
-    pub modules: serde_json::Value,
+    pub modules: super::modules::DynamicModules,
 
     /// 当`type`字段的值为DYNAMIC_TYPE_FORWARD（转发动态）时，此字段不为null
     pub orig: Option<Box<DynamicDetailItem>>,

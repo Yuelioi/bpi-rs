@@ -88,7 +88,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     let (file, pages, scope) = match args {
         [] => {
             println!(
-                "离线计划，{} 个 VIP 契约用例，{} 个协议只读入口。运行需设置 BPI_PROBE=1，并传 --vip <账号文件> <1-10页> <all|contracts|extended|creator>。",
+                "离线计划，{} 个 VIP 契约用例，{} 个协议只读入口。运行需设置 BPI_PROBE=1，并传 --vip <账号文件> <1-10页> <all|contracts|extended|creator|current>。",
                 all.len(),
                 api::ALL.iter().filter(|ep| ep.is_read()).count()
             );
@@ -96,7 +96,10 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         [flag, file, pages, scope]
             if flag == "--vip"
-                && matches!(scope.as_str(), "all" | "contracts" | "extended" | "creator")
+                && matches!(
+                    scope.as_str(),
+                    "all" | "contracts" | "extended" | "creator" | "current"
+                )
                 && std::env::var("BPI_PROBE").as_deref() == Ok("1") =>
         {
             (file, pages.parse::<usize>()?, scope.as_str())
@@ -107,6 +110,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         return Err("无效页数".into());
     }
     let mut contracts = BTreeSet::new();
+    let mut current_filter = None;
     let ext_filter = match (scope, filter) {
         ("contracts", Some(("--only", names))) => {
             for name in names.split(',') {
@@ -114,6 +118,11 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
                     return Err("未知或重复的只读契约".into());
                 }
             }
+            contracts.extend(names.split(',').filter_map(verify::prerequisite));
+            None
+        }
+        ("current", Some(("--only", spec))) => {
+            current_filter = Some(spec);
             None
         }
         ("extended", f) => f,
@@ -121,6 +130,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("筛选参数与范围不匹配".into()),
     };
     let extra = verify::extra_plan(&known, ext_filter)?;
+    let current = verify::Current::plan(current_filter)?;
     let accounts = RawProbeConfig::load(file)?;
     let client = BpiClient::from_config(
         &accounts
@@ -137,6 +147,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         if scope == "extended" && !verify::needs(name, &extra) {
             continue;
         }
+        if scope == "current" && verify::priority(name) > 1 {
+            continue;
+        }
         if scope == "creator" && verify::priority(name) > 3 {
             continue;
         }
@@ -150,6 +163,9 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     }
     if matches!(scope, "creator" | "all") {
         scan.creator(&client, &state).await?;
+    }
+    if matches!(scope, "current" | "all") {
+        scan.current(&client, &current).await?;
     }
     if matches!(scope, "extended" | "all") {
         scan.extended(&client, &state, &extra).await?;
