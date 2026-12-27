@@ -77,18 +77,26 @@ async fn example() -> BpiResult<()> {
 | --- | --- |
 | `video.STAT`、`video.VIDEO_SNAPSHOT_PVIDEO` 返回 HTTP 404 | 用 `video().stats(...)` 读取视频信息中的统计，`video().snapshot(...)` 读取当前播放器分镜。已有详情可直接取 `stat` |
 | `live.gift_types`、`video_ranking.region_dynamic` 的原地址返回业务码 `-404` | `live().gift_types()` 现在从 PC 礼物目录取编号、名称与价格。`gift_catalog()` 保留完整配置。`video_ranking().region_dynamic(...)` 请求分区新稿。旧协议名 `video_zone.NEW` 仍指向原始地址 |
-| `album` 组的 6 个历史地址返回 HTTP 404 | 用户相册用 `user().album(mid, page)`，每个条目含图片和尺寸。旧相簿首页推荐、画师推荐及作品详情没有验证到等价入口 |
-| `user.DYNAMIC`、`dynamic.GET_REPOST`、`dynamic.LIKES` 返回 HTTP 404 | 空间动态用 `dynamic().space_feed(mid, offset)`，转发用 `forwards(...)`，互动列表用 `reactions(...)`。互动包括不同动作，需要按 `action` 区分 |
+| `album` 组的 6 个历史地址返回 HTTP 404 | 用户相册用 `user().album(mid, page)`。业务页码从 1 开始，底层 `doc_list` 从 0 开始。可在本页按作者与 `doc_id` 定位图片，找不到时不能推断作品已删除。话题卡片的 `gallery()` 只列本页可见图片动态，无法还原旧首页推荐 |
+| `user.DYNAMIC`、`dynamic.GET_REPOST`、`dynamic.LIKES` 返回 HTTP 404 | 空间动态用 `dynamic().space_feed(mid, offset)`，转发用 `forwards(...)`，互动列表用 `reactions(...)`。对返回页调用 `likes()` 只列明确标为「赞了」的用户，`total` 仍是所有互动的总数 |
 | `dynamic.detail_pic` 原地址返回业务码 `-403` | `dynamic().pics(...)` 直接读取动态详情的图文卡片。已有动态详情时调用 `pictures()` 即可。图文正文是 `OpusResponse::Article`，跳转为 `Redirect`，SDK 不会自动跟随 |
 | `video_tag.GET_LIST` 和 `GET_HISTORY_LIST` 返回 HTTP 404 | 浏览话题可用 `search_topics(...)` 取得 **话题编号**，再用 `topic(id)?.cards(...)` 查热门或最新动态。视频标签 ID 不能直接当话题 ID 用 |
 | `game.SCORE` 和 `game.COMMENT` 返回业务码 `-1203` | 评分和评论数量用 `game(id)?.score()`。评论正文没有确认可用的入口 |
 | `audio.LIST_INFO_SONG_LIST` 返回 HTTP 404 | `audio().playlist(menu_id)` 从[移动网页歌单](https://wiki.biligame.com/tools/Widget%3ABiliau-aplayer)一次读取歌单说明和可见曲目。页面标注总数为 `menu.song_num`，当前可见条目数为 `songs.len()` |
-| `creative_center.DATA_UP_ARTICLE_SOURCE`、`search.CHANNEL`、`user.EVENTS`、`video.PBP` 返回 HTTP 404 | 分别影响专栏流量来源、频道搜索、创作日历和高能进度条。尚未确认同等功能的请求 |
-| `bangumi.COLLECTIVE_INFO_OVERSEA` 返回 HTTP 502 | 常规番剧资料可用 `bangumi().detail_by_season_id(...)`。海外资料仍未验证 |
+| `creative_center.DATA_UP_ARTICLE_SOURCE` 和 `search.CHANNEL` 返回 HTTP 404 | 专栏概览无法提供阅读终端分布。话题与频道是不同对象。两者都未确认等价查询 |
+| `user.EVENTS` 返回 HTTP 404 | 可读取本人 `creative_center.UPLOAD_MANAGER_VIDEO` 的 `ctime` 和正数 `dtime`，按页整理创建记录与设置的定时时间，不能据此断定实际公开时间 |
+| `video.PBP` 返回 HTTP 404 | 对 `danmaku().segment(...)` 的结果调用 `density(bucket_seconds)`，按视频绝对时间统计当前段的弹幕量。只保留非空区间，负进度另计。没有还原平台高能曲线 |
+| `bangumi.COLLECTIVE_INFO_OVERSEA` 返回 HTTP 502 | [国际站](https://www.bilibili.tv/en/play/2433174)公开资料用 `bangumi().international_season(id)`，传国际站的非零季编号。独立请求不携带国内站账号信息，也不取播放地址。国内站仍用 `bangumi().detail_by_season_id(...)` |
 | `live_area.LIST` 返回 `-352`，漫画 `DETAIL`、`INDEX`、`EPISODE_IMAGES` 返回 `99` | 平台拒绝了这些请求。保留原码，未模拟浏览器验证或重发受限请求 |
 | `app.SPLASH_BRAND`、`watchroom.INFO`、`watchroom.SEASON`、`user.UPOWER_QA_DETAIL` 缺少前提 | 需要已获授权的应用签名、已有房间或可访问的提问。SDK 不提供应用密钥，探针不会创建房间或付费获取数据 |
 | `video.CID_INFO` 在第三方域名上 | 只接受一个非零公开 CID，不发送 Cookie、CSRF、站内来源头。是否可达取决于网络和第三方服务 |
 | 无数据的成功回执 | `common.NICKNAME_CHECK_NICKNAME` 仅返回确认。专栏排行、专栏管理、动态推荐话题、用户预约可能没有数据，此时返回 `Ok(None)`，实体字段仍需有内容的样例验证 |
+
+### 操作前的核对
+
+- 票务先用 `show_project(id)`，再对返回项目调用 `subtotal(screen_id, sku_id, quantity)`。校验票档、场次、所属项目和乘法溢出。结果只含标价小计，不包含优惠、配送费、实名资格或库存确认。
+- 创作中心稿件和编辑回执上的 `interactive` 可能缺失。只用明确标为互动稿件的样本测试互动视频。音乐投稿关联前核对 BV 号、分区、CID 和 `is_avid_correlated`，缺少状态不能当作未关联。
+- `live().web_start_status(room_id, area_v2)` 会实际开播，`live().live_stop(room_id, "pc")` 会结束直播。调用前核对本人身份、房间和场次。前者仅反序列化状态、变更标记和人脸验证提示，避免把推流信息传给只需要状态的调用方。两项均未在本轮执行线上写入。
 
 ### 查到有效编号再请求详情
 

@@ -72,6 +72,15 @@ pub struct StartLiveData {
     pub up_stream_extra: Value,
 }
 
+/// 网页直播中心的开播状态。此类型不解析推流地址、密钥和验证二维码。
+#[derive(Debug, Deserialize)]
+#[non_exhaustive]
+pub struct WebStartStatus {
+    pub change: u8,
+    pub status: String,
+    pub need_face_auth: bool,
+}
+
 /// 关闭直播响应数据
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct StopLiveData {
@@ -178,6 +187,26 @@ impl<'a> LiveClient<'a> {
         room_id: u64,
         area_v2: u64,
     ) -> BpiResult<StartLiveData> {
+        self.start_web(room_id, area_v2).await
+    }
+
+    /// 在网页直播中心开播，仅接收开播状态。调用前须确认本人房间和分区。
+    /// 遇到实名认证或平台验证时应停止操作，不要重发请求。
+    pub async fn web_start_status(&self, room_id: u64, area_v2: u64) -> BpiResult<WebStartStatus> {
+        if room_id == 0 || area_v2 == 0 {
+            return Err(crate::BpiError::invalid_parameter(
+                "room_id/area_v2",
+                "room and area must be positive",
+            ));
+        }
+        self.start_web(room_id, area_v2).await
+    }
+
+    async fn start_web<T: serde::de::DeserializeOwned>(
+        &self,
+        room_id: u64,
+        area_v2: u64,
+    ) -> BpiResult<T> {
         let session = self.client.session();
         let csrf = session.csrf()?;
         let form = web_live_center_start_query(room_id, area_v2, &csrf);

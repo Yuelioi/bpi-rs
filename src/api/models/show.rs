@@ -111,3 +111,85 @@ pub struct Order {
     pub total_money: Option<u64>,
     pub expire_time: Option<i64>,
 }
+
+/// 展出详情里一个场次、一个票档的标价小计。没有预占库存、配送费或优惠信息。
+#[derive(Debug)]
+pub struct TicketSubtotal<'a> {
+    pub screen: &'a Screen,
+    pub ticket: &'a Ticket,
+    pub quantity: u32,
+    pub subtotal: u64,
+}
+
+impl Project {
+    /// 根据公开项目数据核对场次、票档和张数，不访问实名信息或发起订单。
+    /// 拒绝重复编号和不一致的项目归属。小计与 Ticket::price 使用相同单位。
+    pub fn subtotal(
+        &self,
+        screen_id: u64,
+        sku_id: u64,
+        quantity: u32,
+    ) -> crate::BpiResult<TicketSubtotal<'_>> {
+        let invalid = || {
+            crate::BpiError::invalid_parameter(
+                "screen_id/sku_id/quantity",
+                "check screen, ticket and quantity",
+            )
+        };
+        if self.id == 0 || screen_id == 0 || sku_id == 0 || quantity == 0 {
+            return Err(invalid());
+        }
+        let mut screens = self.screen_list.iter().filter(|s| s.id == screen_id);
+        let screen = screens.next().ok_or_else(invalid)?;
+        let mut tickets = screen
+            .ticket_list
+            .iter()
+            .flatten()
+            .filter(|t| t.id == sku_id);
+        let ticket = tickets.next().ok_or_else(invalid)?;
+        if screens.next().is_some()
+            || tickets.next().is_some()
+            || ticket.project_id.is_some_and(|id| id != self.id)
+        {
+            return Err(invalid());
+        }
+        let subtotal = ticket
+            .price
+            .checked_mul(u64::from(quantity))
+            .ok_or_else(invalid)?;
+        Ok(TicketSubtotal {
+            screen,
+            ticket,
+            quantity,
+            subtotal,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn subtotal_requires_an_unambiguous_screen_sku_and_project() {
+        let mut p:Project=serde_json::from_value(serde_json::json!({
+            "id":10,"name":"demo","cover":"","start_time":1,"end_time":2,"price_low":500,"price_high":600,
+            "screen_list":[{"id":2,"name":"day","start_time":1,"ticket_list":[
+            {"id":3,"price":550,"desc":"seat","project_id":10,"clickable":false}]}]
+        })).unwrap();
+        let q = p.subtotal(2, 3, 4).unwrap();
+        assert_eq!(q.subtotal, 2200);
+        assert_eq!(q.ticket.clickable, Some(false));
+        assert!(p.subtotal(2, 3, 0).is_err());
+        assert!(p.subtotal(1, 3, 1).is_err());
+        assert!(p.subtotal(2, 4, 1).is_err());
+        let t = &mut p.screen_list[0].ticket_list.as_mut().unwrap()[0];
+        t.project_id = Some(11);
+        assert!(p.subtotal(2, 3, 1).is_err());
+        let t = &mut p.screen_list[0].ticket_list.as_mut().unwrap()[0];
+        t.project_id = Some(10);
+        t.price = u64::MAX;
+        assert!(p.subtotal(2, 3, 2).is_err());
+        p.screen_list.push(p.screen_list[0].clone());
+        assert!(p.subtotal(2, 3, 1).is_err());
+    }
+}

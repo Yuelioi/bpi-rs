@@ -84,6 +84,80 @@ pub struct DynamicCard {
     pub r#type: String,
     pub visible: Option<bool>,
     pub topic_id: Option<u64>,
+    pub modules: Option<Modules>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[non_exhaustive]
+pub struct Modules {
+    pub module_author: Option<Author>,
+    pub module_dynamic: Option<Body>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[non_exhaustive]
+pub struct Author {
+    pub mid: Option<u64>,
+    pub name: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[non_exhaustive]
+pub struct Body {
+    pub major: Option<Major>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[non_exhaustive]
+pub struct Major {
+    pub draw: Option<Drawing>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[non_exhaustive]
+pub struct Drawing {
+    pub id: u64,
+    pub items: Vec<Picture>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+#[non_exhaustive]
+pub struct Picture {
+    pub src: String,
+    pub width: u64,
+    pub height: u64,
+}
+
+/// 当前页可见的图片动态及其作者，不包括视频封面、转发或隐藏卡片。
+pub struct GalleryEntry<'a> {
+    pub dynamic_id: &'a str,
+    pub mid: u64,
+    pub name: &'a str,
+    pub draw: &'a Drawing,
+}
+
+impl CardList {
+    /// 保留平台的返回顺序，游标仍然属于原话题页。没有图片时也可能还有下一页。
+    pub fn gallery(&self) -> impl Iterator<Item = GalleryEntry<'_>> {
+        self.items.iter().flatten().filter_map(|row| {
+            let c = row.dynamic_card_item.as_ref()?;
+            if c.r#type != "DYNAMIC_TYPE_DRAW" || c.visible != Some(true) || c.id_str.is_empty() {
+                return None;
+            }
+            let m = c.modules.as_ref()?;
+            let author = m.module_author.as_ref()?;
+            let draw = m.module_dynamic.as_ref()?.major.as_ref()?.draw.as_ref()?;
+            if draw.id == 0 || draw.items.is_empty() {
+                return None;
+            }
+            Some(GalleryEntry {
+                dynamic_id: &c.id_str,
+                mid: author.mid.filter(|m| *m != 0)?,
+                name: author.name.as_deref()?,
+                draw,
+            })
+        })
+    }
 }
 
 #[derive(Deserialize, Debug, Clone)]

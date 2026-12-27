@@ -128,7 +128,7 @@ impl BpiClient {
     }
 
     /// 站外公开查询只复用连接和超时配置，不转发账号或站内来源头。
-    #[cfg(feature = "api")]
+    #[cfg(any(feature = "api", feature = "bangumi"))]
     pub(crate) fn external_get(&self, url: reqwest::Url) -> RequestBuilder {
         self.transport.client().get(url)
     }

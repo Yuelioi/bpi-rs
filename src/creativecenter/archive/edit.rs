@@ -238,6 +238,15 @@ impl ArchivePart {
 }
 
 impl EditableArchive {
+    /// 是否为互动稿件。缺少标记或未识别的数值均不推断。
+    pub fn interactive(&self) -> Option<bool> {
+        match self.archive.fields.get("interactive")?.as_i64()? {
+            0 => Some(false),
+            1 => Some(true),
+            _ => None,
+        }
+    }
+
     /// 创作中心审核状态码，未返回时不推断。
     pub fn state(&self) -> Option<i64> {
         self.archive.fields.get("state")?.as_i64()

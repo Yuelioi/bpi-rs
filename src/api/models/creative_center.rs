@@ -397,6 +397,8 @@ pub struct ManagedArchive {
     pub state: i64,
     pub ctime: i64,
     pub dtime: i64,
+    /// 仅在稿件管理页明确返回标记时用于识别互动视频。
+    pub interactive: Option<i64>,
 }
 
 #[derive(Deserialize)]

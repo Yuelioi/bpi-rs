@@ -129,6 +129,14 @@ pub struct DynamicReactionData {
     pub total: u64,
 }
 
+impl DynamicReactionData {
+    /// 本次互动页内明确标为点赞的用户。total 和 offset 始终属于原互动列表，
+    /// 转发或未知动作不计为点赞，当前页没有点赞时也能继续用 offset 翻页。
+    pub fn likes(&self) -> impl Iterator<Item = &DynamicReactionItem> {
+        self.items.iter().filter(|item| item.action == "赞了")
+    }
+}
+
 // --- 动态抽奖详情 API 结构体 ---
 
 /// 抽奖中奖用户。
@@ -490,6 +498,21 @@ mod tests {
                 ("features", "itemOpusStyle,opusBigCover".to_string()),
             ]
         );
+        Ok(())
+    }
+
+    #[test]
+    fn likes_are_a_subset_and_preserve_reaction_pagination() -> BpiResult<()> {
+        let row = |action: &str| serde_json::json!({"name":"n","action":action,"mid":"7","face":"","desc":"","attend":0});
+        let mut page: DynamicReactionData = serde_json::from_value(serde_json::json!({
+            "items":[row("赞了"),row("转发了"),row("赞了评论"),row("未知")],"total":99,"offset":"abc","has_more":true
+        }))?;
+        assert_eq!(page.likes().count(), 1);
+        page.items.remove(0);
+        assert_eq!(page.likes().count(), 0);
+        assert!(page.has_more);
+        assert_eq!(page.offset, "abc");
+        assert_eq!(page.total, 99);
         Ok(())
     }
 

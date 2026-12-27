@@ -155,12 +155,18 @@ impl Game<'_> {
 }
 
 #[cfg(feature = "user")]
+fn album_query(mid: crate::ids::Mid, page: Page) -> Value {
+    json!({"uid":mid,"page_num":page.number.get()-1,"page_size":page.size,"biz":"all"})
+}
+
+#[cfg(feature = "user")]
 impl crate::user::UserClient<'_> {
-    /// 查看公开相簿，页码从 1 开始。条目包含原图地址及像素尺寸。
+    /// 查看公开相簿，页码从 1 开始。底层 doc_list 使用从 0 开始的页码。
+    /// 条目包含原图地址及像素尺寸。
     pub async fn album(&self, mid: crate::ids::Mid, page: Page) -> BpiResult<models::album::Album> {
         self.client
             .typed(super::typed::user::ALBUM)
-            .params(&json!({"uid":mid,"page_num":page.number,"page_size":page.size,"biz":"all"}))?
+            .params(&album_query(mid, page))?
             .read()
             .await
     }
@@ -466,6 +472,18 @@ impl WatchRoom<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "user")]
+    #[test]
+    fn public_album_converts_only_its_own_page_index() -> BpiResult<()> {
+        let mid = crate::ids::Mid::new(7)?;
+        assert_eq!(
+            album_query(mid, Page::new(1, 5)?),
+            json!({"uid":7,"page_num":0,"page_size":5,"biz":"all"})
+        );
+        assert_eq!(album_query(mid, Page::new(3, 5)?)["page_num"], 2);
+        Ok(())
+    }
 
     #[test]
     fn invalid_service_arguments_fail_before_building_requests() -> BpiResult<()> {
