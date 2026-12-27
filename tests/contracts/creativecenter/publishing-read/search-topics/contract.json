@@ -1,0 +1,53 @@
+{
+  "schema_version": 2,
+  "name": "creativecenter.publishing.search_topics",
+  "module": "creativecenter",
+  "batch": "publishing-read",
+  "endpoint": "search-topics",
+  "risk": "private-read",
+  "status": "probed",
+  "profiles": [
+    "anonymous"
+  ],
+  "request": {
+    "method": "GET",
+    "url": "https://member.bilibili.com/x/vupre/web/topic/search",
+    "query": {
+      "keywords": "Python",
+      "offset": "0",
+      "page_size": "2"
+    },
+    "auth": {
+      "requires": []
+    }
+  },
+  "sanitize": {
+    "preset": [
+      "account"
+    ],
+    "drop": [
+      "$.data"
+    ]
+  },
+  "provenance": {
+    "source": "local_probe_output",
+    "tool": "bpi-probe",
+    "privacy": "仅核对匿名错误码，不含作者资料或登录成功响应。"
+  },
+  "cases": [
+    {
+      "name": "anonymous",
+      "profile": "anonymous",
+      "auth": {
+        "requires": []
+      },
+      "response": {
+        "http_status": 200,
+        "api_code": -101,
+        "fixture": "responses/anonymous.requires_login.json",
+        "fixture_kind": "probe_error_body",
+        "error": "requires_login"
+      }
+    }
+  ]
+}

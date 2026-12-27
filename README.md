@@ -261,6 +261,7 @@ if status.code == 0 {
 | --- | --- |
 | [API 索引](docs/api-index.md) | 自动生成的接口清单，包含函数说明、风险分类、profiles、URL、契约路径和 Rust 模型，可作为 AI 理解本仓库 API 的接口地图。 |
 | [开发和验证](docs/development.md) | 本地检查、Taskfile 入口、API 索引生成、只读 Probe、账号配置和风险门控。 |
+| [视频上传、云草稿与投稿](docs/creator-publishing.md) | 查权限和创作声明，校验话题、标题与视频，获取标签、分区和双尺寸封面推荐。可分步保存云草稿、投递和编辑，修改标签时保留已有话题。 |
 | [新 API 探针开发指南](docs/api-probe-development.md) | 新增或迁移接口时如何先跑 Probe、沉淀契约、脱敏响应并补测试。 |
 | [API 风险分类](docs/api-risk-classification.md) | `public-read`、`authenticated-read`、`private-read`、`mutating`、`spending`、`login-session` 的定义和门控规则。 |
 | [0.2 迁移指南](docs/migration-0.2.md) | 从旧扁平 API 迁移到模块客户端、显式登录态和 payload 返回风格。 |

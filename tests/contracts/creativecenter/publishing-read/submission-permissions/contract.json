@@ -1,0 +1,49 @@
+{
+  "schema_version": 2,
+  "name": "creativecenter.checks.submission_permissions",
+  "module": "creativecenter",
+  "batch": "publishing-read",
+  "endpoint": "submission-permissions",
+  "risk": "private-read",
+  "status": "probed",
+  "profiles": [
+    "anonymous"
+  ],
+  "request": {
+    "method": "GET",
+    "url": "https://member.bilibili.com/x/vupre/web/archive/white",
+    "query": {},
+    "auth": {
+      "requires": []
+    }
+  },
+  "sanitize": {
+    "preset": [
+      "account"
+    ],
+    "drop": [
+      "$.data"
+    ]
+  },
+  "provenance": {
+    "source": "local_probe_output",
+    "tool": "本机匿名 GET",
+    "privacy": "只记录匿名作者接口的错误码，不保留登录信息或响应正文。"
+  },
+  "cases": [
+    {
+      "name": "anonymous",
+      "profile": "anonymous",
+      "auth": {
+        "requires": []
+      },
+      "response": {
+        "http_status": 200,
+        "api_code": -101,
+        "fixture": "responses/anonymous.requires_login.json",
+        "fixture_kind": "probe_error_body",
+        "error": "requires_login"
+      }
+    }
+  ]
+}
