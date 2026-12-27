@@ -689,3 +689,108 @@ fn edit_checks_receipt_and_does_not_repeat_ambiguous_writes() -> BpiResult<()> {
         Ok(())
     })
 }
+
+fn reusable() -> Value {
+    json!({
+        "archive":{
+            "aid":42, "bvid":"BV0000000001", "copyright":1,"source":"",
+            "title":"原稿","desc":"正文","tid":122,"human_type2":{"id":7},
+            "desc_v2":[{"type_id":1,"raw_text":"正文","biz_id":""}],
+            "cover":"wide.jpg","cover43":"classic.jpg","tag":"普通话题,编程,示范",
+            "topic_id":333,"topic_name":"普通话题","mission_id":0,
+            "creation_statement":{"id":-1},"recreate":{"switch":-1},
+            "no_reprint":1, "up_close_reply":false,"is_only_self":1,"state":-50,
+            "mid":7, "dtime":123, "custom":"不复制的状态"
+        },
+        "videos":[{"cid":31,"filename":"old-key","title":"开头","desc":"例子"}],
+        "can_edit_delay":false
+    })
+}
+
+#[test]
+fn resubmission_copies_only_content_and_never_reuses_material_or_schedule() -> BpiResult<()> {
+    let old: EditableArchive = serde_json::from_value(reusable())?;
+    let fresh = || UploadedVideo {
+        cid: Cid::new(32).unwrap(),
+        filename: "new-key".to_owned(),
+    };
+    let body = serde_json::to_value(old.resubmission(vec![fresh()], Visibility::Public)?)?;
+    for field in ["aid", "bvid", "mid", "custom", "state", "dtime", "csrf"] {
+        assert!(body.get(field).is_none(), "{field}");
+    }
+    assert_eq!(body["is_only_self"], 0);
+    assert_eq!(
+        body["videos"],
+        json!([{"cid":32,"filename":"new-key","title":"开头","desc":"例子"}])
+    );
+    assert_eq!(body["topic_detail"]["from_topic_id"], 333);
+    assert_eq!(body["tag"], "普通话题,编程,示范");
+    assert_eq!(body["creation_statement"]["id"], -1);
+    assert_eq!(body["recreate"], -1);
+    assert_eq!(body["human_type2"], 7);
+    assert_eq!(body["no_reprint"], 1);
+    assert_eq!(body["cover"], "wide.jpg");
+    assert_eq!(body["cover43"], "classic.jpg");
+    assert_eq!(body["desc"], "正文");
+    assert!(old.resubmission(vec![], Visibility::Public).is_err());
+    for (cid, filename) in [(31, "new-key"), (32, "old-key")] {
+        let video = UploadedVideo {
+            cid: Cid::new(cid)?,
+            filename: filename.to_owned(),
+        };
+        assert!(old.resubmission(vec![video], Visibility::SelfOnly).is_err());
+    }
+    for (key, value) in [
+        ("copyright", json!(2)),
+        ("mission_id", json!(45)),
+        ("topic_id", json!(0)),
+        ("desc_v2", json!([{"type_id":2,"raw_text":"@人"}])),
+        ("recreate", json!({})),
+        ("interactive", json!(1)),
+        ("season_id", json!(23)),
+        ("tag", json!("编程,普通话题")),
+    ] {
+        let mut raw = reusable();
+        raw["archive"][key] = value;
+        let other: EditableArchive = serde_json::from_value(raw)?;
+        assert!(
+            other
+                .resubmission(vec![fresh()], Visibility::Public)
+                .is_err(),
+            "{key}"
+        );
+    }
+    Ok(())
+}
+
+#[test]
+fn guarded_edit_checks_the_second_read_before_writing() -> BpiResult<()> {
+    let old: EditableArchive = serde_json::from_value(reusable())?;
+    let change = || {
+        ArchiveEdit::new()
+            .with_visibility(Visibility::Public)
+            .if_unchanged(&old)
+    };
+    old.check_edit(change())?;
+    for (path, value) in [
+        ("/archive/cover43", json!("other.jpg")),
+        ("/archive/topic_id", json!(5)),
+        ("/archive/is_only_self", json!(0)),
+        ("/archive/desc", json!("changed")),
+        ("/archive/dtime", json!(456)),
+        ("/videos/0/cid", json!(99)),
+        ("/videos/0/filename", json!("changed")),
+        ("/archive/creation_statement/id", json!(5)),
+        ("/can_edit_delay", json!(true)),
+    ] {
+        let mut raw = reusable();
+        *raw.pointer_mut(path).unwrap() = value;
+        let current: EditableArchive = serde_json::from_value(raw)?;
+        assert!(current.into_edit(change()).is_err(), "{path}");
+    }
+    let mut raw = reusable();
+    raw["archive"]["view"] = json!(876);
+    let updated: EditableArchive = serde_json::from_value(raw)?;
+    assert_eq!(updated.into_edit(change())?["is_only_self"], 0);
+    Ok(())
+}

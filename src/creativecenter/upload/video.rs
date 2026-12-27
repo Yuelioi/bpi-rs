@@ -40,6 +40,7 @@ impl Profile {
 }
 
 /// 已经合并成功、可用于投稿的素材。它本身不会公开展示。
+#[derive(Clone)]
 pub struct UploadedVideo {
     pub(crate) filename: String,
     pub(crate) cid: Cid,
@@ -266,6 +267,15 @@ impl<'a> UploadPlan<'a> {
             return Err(BpiError::invalid_parameter("file", "请选择普通素材文件"));
         }
         let file = tokio::fs::File::open(path).await.map_err(file_error)?;
+        Self::from_file(file, name, profile, options).await
+    }
+
+    async fn from_file(
+        file: tokio::fs::File,
+        name: &'a str,
+        profile: Profile,
+        options: VideoUploadOptions,
+    ) -> BpiResult<(Self, tokio::fs::File)> {
         let metadata = file.metadata().await.map_err(file_error)?;
         if !metadata.is_file() || metadata.len() == 0 {
             return Err(BpiError::invalid_parameter(
@@ -397,6 +407,37 @@ impl CreativeCenterClient<'_> {
         let session = self.client.session();
         let (plan, file) =
             UploadPlan::open(&session, path.as_ref(), Profile::Video, options).await?;
+        plan.upload(&session, file, progress, wire::send)
+            .await?
+            .into_video()
+    }
+
+    /// 上传调用方已核验的文件句柄。始终从头读取，远端只收到指定的素材名。
+    /// 适合先确认内容再上传的程序，不会重新解析或打开本地路径。
+    pub async fn upload_video_file(
+        &self,
+        mut file: tokio::fs::File,
+        name: &str,
+        options: VideoUploadOptions,
+        progress: impl FnMut(UploadProgress),
+    ) -> BpiResult<UploadedVideo> {
+        use tokio::io::AsyncSeekExt;
+        let session = self.client.session();
+        if !session.has_login_cookies() {
+            return Err(BpiError::auth_required());
+        }
+        if name.trim().is_empty()
+            || name.contains(['/', '\\', ':'])
+            || name.chars().any(char::is_control)
+            || matches!(name, "." | "..")
+        {
+            return Err(BpiError::invalid_parameter(
+                "name",
+                "请仅提供素材名，不含路径",
+            ));
+        }
+        file.rewind().await.map_err(file_error)?;
+        let (plan, file) = UploadPlan::from_file(file, name, Profile::Video, options).await?;
         plan.upload(&session, file, progress, wire::send)
             .await?
             .into_video()

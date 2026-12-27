@@ -12,6 +12,7 @@ use crate::{BpiError, BpiResult};
 /// 仅修改明确给出的字段。传入空简介表示清空，省略简介则保留原来的提及。
 #[derive(Default)]
 pub struct ArchiveEdit {
+    expected: Option<Box<EditableArchive>>,
     title: Option<String>,
     desc: Option<String>,
     tag: Option<String>,
@@ -42,6 +43,13 @@ impl ArchiveEdit {
     /// 开始构造一次编辑。
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// 要求编辑时读到的内容和状态与审核过的原稿一致，避免覆盖其他地方的修改。
+    /// 平台读写是两个请求，此检查不会锁定远端稿件。
+    pub fn if_unchanged(mut self, original: &EditableArchive) -> Self {
+        self.expected = Some(Box::new(original.clone()));
+        self
     }
 
     /// 修改标题。
@@ -182,14 +190,14 @@ impl ArchiveEdit {
 }
 
 /// 创作中心返回的原稿。保留未建模字段用于完整回传，避免修改标题时覆盖其他设置。
-#[derive(Deserialize)]
+#[derive(Clone, Deserialize)]
 pub struct EditableArchive {
     archive: Original,
     videos: Vec<ArchivePart>,
     can_edit_delay: Option<bool>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 struct Original {
     aid: Aid,
     bvid: Bvid,
@@ -203,7 +211,7 @@ struct Original {
 }
 
 /// 原稿中的一个分 P。用 CID 作为编辑目标，列表下标会随排序变化。
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Serialize)]
 pub struct ArchivePart {
     cid: Cid,
     filename: String,
@@ -356,6 +364,67 @@ impl EditableArchive {
         DateTime::from_timestamp(ts, 0)
     }
 
+    /// 核对投稿内容、审核状态、发布时间及分 P 身份。浏览量等实时统计不参与比较。
+    pub fn same_revision(&self, other: &Self) -> bool {
+        let a = &self.archive;
+        let b = &other.archive;
+        a.aid == b.aid
+            && a.bvid == b.bvid
+            && a.title == b.title
+            && a.tid == b.tid
+            && a.tag == b.tag
+            && a.desc == b.desc
+            && a.cover == b.cover
+            && self.can_edit_delay == other.can_edit_delay
+            && [
+                "mid",
+                "state",
+                "state_desc",
+                "had_passed",
+                "reject_reason",
+                "is_only_self",
+                "dtime",
+                "cover43",
+                "topic_id",
+                "topic_name",
+                "topic_detail",
+                "mission_id",
+                "creation_statement",
+                "human_type2",
+                "recreate",
+                "copyright",
+                "source",
+                "no_reprint",
+                "desc_v2",
+                "desc_format_id",
+                "up_close_reply",
+                "up_close_danmu",
+                "up_selection_reply",
+                "subtitle",
+                "dynamic",
+                "interactive",
+                "season_id",
+            ]
+            .iter()
+            .all(|key| a.fields.get(*key) == b.fields.get(*key))
+            && self.videos.len() == other.videos.len()
+            && self.videos.iter().zip(&other.videos).all(|(left, right)| {
+                left.cid == right.cid
+                    && left.filename == right.filename
+                    && left.title == right.title
+                    && left.description() == right.description()
+            })
+    }
+
+    /// 检查本次修改能否应用到已读取的原稿，不联网或返回内部投稿字段。
+    pub fn check_edit(&self, edit: ArchiveEdit) -> BpiResult<()> {
+        self.clone().into_edit(edit).map(|_| ())
+    }
+
+    pub(super) fn original_fields(&self) -> &Map<String, Value> {
+        &self.archive.fields
+    }
+
     pub(super) fn author_id(&self) -> Option<u64> {
         self.archive
             .fields
@@ -431,6 +500,16 @@ impl EditableArchive {
 
     pub(super) fn into_edit(mut self, edit: ArchiveEdit) -> BpiResult<Value> {
         edit.validate()?;
+        if edit
+            .expected
+            .as_deref()
+            .is_some_and(|reviewed| !self.same_revision(reviewed))
+        {
+            return Err(BpiError::invalid_parameter(
+                "archive",
+                "原稿已变化，请重新核对",
+            ));
+        }
         if edit.schedule.is_some()
             && (self.can_edit_delay() != Some(true)
                 || self.scheduled_time().is_none_or(|time| time <= Utc::now()))

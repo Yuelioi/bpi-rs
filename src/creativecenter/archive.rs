@@ -14,6 +14,7 @@ const SUBMIT: &str = "https://member.bilibili.com/x/vu/web/add/v3";
 const EDIT: &str = "https://member.bilibili.com/x/vu/web/edit";
 
 mod edit;
+mod resubmit;
 mod submit;
 
 pub use edit::{ArchiveEdit, ArchivePart, EditableArchive};

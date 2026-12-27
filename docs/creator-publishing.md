@@ -17,7 +17,7 @@
 | 上传推荐素材 | `upload_ai_cover_audio`、`upload_ai_cover_frame` | `mutating`，传输音轨和帧图 |
 | 创建或启动推荐 | `create_ai_cover_task`、`start_ai_cover_task` | `mutating`，两项 GET 都会改变任务，可能占用生成次数 |
 | 查询 UPOS 上传线路 | `upload_lines` | 只读取可选线路，不申请素材或发送测速数据 |
-| 上传视频素材 | `upload_video`、`upload_video_with_progress`、`upload_video_with_options`、`upload_video_resumable` | `mutating`，向平台传输文件 |
+| 上传视频素材 | `upload_video`、`upload_video_with_progress`、`upload_video_with_options`、`upload_video_resumable`、`upload_video_file` | `mutating`，向平台传输文件 |
 | 上传封面 | `upload_cover_file`、`upload_cover` | `mutating`，向平台传输图片 |
 | 投递新稿 | `submit` | `mutating`，提交审核，可能公开展示 |
 | 读取本人原稿 | `editable_archive` | `private-read`，可能包含未公开信息 |
@@ -126,6 +126,8 @@ async fn submit_after_review(client: &BpiClient, params: SubmitParams) -> BpiRes
 - 上传按服务端指定的分片大小顺序读取。进度达到文件大小后仍需等待合并完成。任一环节失败都不会自动投稿。存储节点使用单独的直连客户端，未继承业务客户端的代理或 Cookie。
 - 投稿超时、断线、回执解码失败或没有返回稿件编号时，请先用 `archives_list` 或创作中心核实状态。重复调用可能产生重复稿件。稿件列表的 `ArcAudit.stat` 为 `Option<ArchiveStat>`。统计信息为空时，仍可按稿件编号和分 P 核对，不能据此判定投稿失败。
 - 受理后用返回的 BV 号调用 `editable_archive`。私密稿应确认 `visibility() == Some(Visibility::SelfOnly)`，编辑后再核对一次。审核期间匿名查询失败不能单独证明稿件是私密的。
+
+若应用已经核对并打开了视频，可以将同一个 `tokio::fs::File` 交给 `upload_video_file(file, name, options, progress)`。这个方法从头读取文件，不会按路径重新打开。上传期间请勿改写素材。完成后仍需单独确认并调用投稿方法。
 
 ## 选择上传线路、并发数和断点续传
 
@@ -247,6 +249,14 @@ async fn rename(client: &BpiClient, bvid: &Bvid) -> BpiResult<ArchiveReceipt> {
 只替换普通标签时使用 `ArchiveEdit::new().with_tags(&["软件", "演示"])?`。已有话题始终排在第一位，包括它在内最多十项。传入同名标签会与话题合并。无法确认原话题或标签超限时会停止写入，草稿更新沿用相同规则。
 
 审核情况可从 `state()`、`state_description()`、`rejection_reason()` 和 `had_passed()` 查看。曾经过审的稿件也可能处于复核中。用 `creation_statement_id()`、`mission_id()` 核对声明和活动。缺失字段表示未知。
+
+### 先预览再编辑
+
+用 `editable_archive` 读取本人稿件。用 `original.check_edit(edit)` 可以在本地验证一次编辑，不会发请求。需要比较两次读取时用 `original.same_revision(&latest)`。实际执行时，按已核对的内容重新构造编辑并加上 `edit.if_unchanged(&original)`，再传给 `edit_archive`。如果重新读取的原稿或状态发生变化，本次编辑会停止。平台读取和写入是分开的请求，这个检查无法锁定远端稿件。
+
+### 按本人原稿重投
+
+先用 `original.check_resubmission()` 检查普通稿件能否完整复制。再按原顺序重新上传每个分 P，用 `original.resubmission(videos, visibility)` 生成新稿参数，核对内容后单独调用 `submit`。新稿使用新的素材和编号，原排期和互动记录不会转移。如需预约，请另行设置时间并核对当前窗口。下架可能解除话题关联，请在下架前核对并保留原始信息，不要从标签猜测话题编号。
 
 ## 按 CID 修改分 P
 

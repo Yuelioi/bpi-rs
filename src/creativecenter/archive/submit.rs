@@ -67,7 +67,7 @@ pub struct SubmitParams {
     copyright: u8,
     is_only_self: u8,
     #[serde(flatten)]
-    options: Map<String, Value>,
+    pub(super) options: Map<String, Value>,
     source: String,
     tid: u32,
     title: String,
