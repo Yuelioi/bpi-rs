@@ -15,6 +15,8 @@ pub struct Draft {
     pub publish_time: i64,
     pub r#type: i64,
     pub uid: Option<u64>,
+    /// 平台保存的草稿 JSON 字符串。可能包含未公开内容，不应直接记录或转发。
+    pub request: Option<String>,
 }
 
 #[derive(Deserialize)]

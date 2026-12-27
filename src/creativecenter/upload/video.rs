@@ -1,4 +1,4 @@
-//! UPOS 视频与封面音频上传。申请上传使用账号登录态，存储节点只收到短期上传授权。
+//! UPOS 视频、音乐投稿素材与封面音频上传。申请上传使用账号登录态，存储节点只收到短期上传授权。
 use crate::session::RequestSession;
 use futures_util::{StreamExt, stream::FuturesUnordered};
 use reqwest::{Client, RequestBuilder, Url, header::HeaderValue};
@@ -27,6 +27,7 @@ const MAX_PARTS: u64 = 100_000;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Profile {
     Video,
+    Song,
     CoverAudio,
 }
 
@@ -34,6 +35,7 @@ impl Profile {
     fn name(self) -> &'static str {
         match self {
             Self::Video => "ugcupos/bup",
+            Self::Song => "uga/bup",
             Self::CoverAudio => "aicovers/bup",
         }
     }
@@ -147,8 +149,8 @@ impl Target {
                 .bytes()
                 .all(|c| c.is_ascii_alphanumeric() || c == b'.' || c == b'-')
             || !(1..=MAX_CHUNK).contains(&bucket.chunk_size)
-            // 视频的 biz_id 会成为 CID，封面音轨则只使用 UPOS 地址，没有独立 CID。
-            || (profile == Profile::Video && bucket.biz_id == 0)
+            // 视频和单曲必须绑定业务编号，封面音轨只使用 UPOS 地址。
+            || (profile != Profile::CoverAudio && bucket.biz_id == 0)
             || bucket.auth.trim().is_empty()
         {
             return Err(invalid_target());
@@ -303,7 +305,14 @@ impl<'a> UploadPlan<'a> {
                 ("r", "upos"),
                 ("profile", self.profile.name()),
                 ("ssl", "0"),
-                ("build", "2140000"),
+                (
+                    "build",
+                    if self.profile == Profile::Song {
+                        "2060400"
+                    } else {
+                        "2140000"
+                    },
+                ),
             ])
             .timeout(Duration::from_secs(60));
         match self.profile {
@@ -314,6 +323,7 @@ impl<'a> UploadPlan<'a> {
                     None => Ok(request),
                 }
             }
+            Profile::Song => Ok(request.query(&[("version", "2.6.0")])),
             Profile::CoverAudio => {
                 if !self.name.to_ascii_lowercase().ends_with(".m4a")
                     || self.total > 50 * 1024 * 1024
@@ -416,11 +426,41 @@ impl CreativeCenterClient<'_> {
     /// 适合先确认内容再上传的程序，不会重新解析或打开本地路径。
     pub async fn upload_video_file(
         &self,
-        mut file: tokio::fs::File,
+        file: tokio::fs::File,
         name: &str,
         options: VideoUploadOptions,
         progress: impl FnMut(UploadProgress),
     ) -> BpiResult<UploadedVideo> {
+        let (plan, file) = self.bound_file(file, name, Profile::Video, options).await?;
+        plan.upload(&self.client.session(), file, progress, wire::send)
+            .await?
+            .into_video()
+    }
+
+    /// 将已核验的单曲文件上传到音乐投稿区。成功时只返回本次素材的非零业务编号。
+    /// 此方法不创建稿件、不发送歌词或封面，不会把节点授权或存储地址暴露给调用方。
+    pub async fn upload_song_file(
+        &self,
+        file: tokio::fs::File,
+        name: &str,
+        progress: impl FnMut(UploadProgress),
+    ) -> BpiResult<std::num::NonZeroU64> {
+        let (plan, file) = self
+            .bound_file(file, name, Profile::Song, VideoUploadOptions::default())
+            .await?;
+        let completed = plan
+            .upload(&self.client.session(), file, progress, wire::send)
+            .await?;
+        std::num::NonZeroU64::new(completed.biz_id).ok_or_else(invalid_target)
+    }
+
+    async fn bound_file<'n>(
+        &self,
+        mut file: tokio::fs::File,
+        name: &'n str,
+        profile: Profile,
+        options: VideoUploadOptions,
+    ) -> BpiResult<(UploadPlan<'n>, tokio::fs::File)> {
         use tokio::io::AsyncSeekExt;
         let session = self.client.session();
         if !session.has_login_cookies() {
@@ -437,10 +477,7 @@ impl CreativeCenterClient<'_> {
             ));
         }
         file.rewind().await.map_err(file_error)?;
-        let (plan, file) = UploadPlan::from_file(file, name, Profile::Video, options).await?;
-        plan.upload(&session, file, progress, wire::send)
-            .await?
-            .into_video()
+        UploadPlan::from_file(file, name, profile, options).await
     }
 
     /// 首次上传传入 None。中断后传入最后一次保存的断点，可调整并发数，不能切换线路。

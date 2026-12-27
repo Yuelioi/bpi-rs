@@ -24,7 +24,18 @@ impl UploadPlan<'_> {
         let mut url = target.url.clone();
         url.set_query(Some("uploads&output=json"));
         session.ensure_current()?;
-        let body = send(storage.post(url).header("X-Upos-Auth", target.auth.clone())).await?;
+        let request = storage.post(url).header("X-Upos-Auth", target.auth.clone());
+        let request = if self.profile == Profile::Song {
+            request.query(&[
+                ("profile", self.profile.name()),
+                ("filesize", &self.total.to_string()),
+                ("partsize", &bucket.chunk_size.to_string()),
+                ("biz_id", &bucket.biz_id.to_string()),
+            ])
+        } else {
+            request
+        };
+        let body = send(request).await?;
         wire::check_upload(&body)?;
         let Started { upload_id } = wire::decode(&body)?;
         if upload_id.trim().is_empty() {

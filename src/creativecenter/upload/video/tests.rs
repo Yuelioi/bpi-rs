@@ -634,3 +634,64 @@ fn account_switch_cancels_remaining_requests() -> BpiResult<()> {
         Ok(())
     })
 }
+
+#[test]
+fn song_upload_uses_music_profile_and_only_returns_a_nonzero_business_id() -> BpiResult<()> {
+    wire::offline(async {
+        let client = BpiClient::builder()
+            .cookie("SESSDATA=fixture; bili_jct=test; DedeUserID=7; buvid3=fixture")
+            .build()?;
+        let step = Cell::new(0);
+        let send = async |builder: RequestBuilder| -> BpiResult<Bytes> {
+            let req = builder.build()?;
+            let query: HashMap<_, _> = req.url().query_pairs().collect();
+            step.set(step.get() + 1);
+            if step.get() == 1 {
+                assert_eq!(req.url().path(), "/preupload");
+                assert_eq!(query["profile"], "uga/bup");
+                assert_eq!(query["name"], "audio.flac");
+                assert!(req.headers().contains_key(COOKIE));
+                return Ok(preupload());
+            }
+            assert!(!req.headers().contains_key(COOKIE));
+            assert!(req.headers()["X-Upos-Auth"].is_sensitive());
+            match step.get() {
+                2 => {
+                    assert_eq!(query["profile"], "uga/bup");
+                    assert_eq!(query["filesize"], "4");
+                    assert_eq!(query["partsize"], "4");
+                    assert_eq!(query["biz_id"], "7");
+                    Ok(Bytes::from_static(br#"{"OK":1,"upload_id":"fixture"}"#))
+                }
+                3 => {
+                    assert_eq!(req.method(), Method::PUT);
+                    assert_eq!(req.body().unwrap().as_bytes().unwrap(), b"fLaC");
+                    Ok(Bytes::new())
+                }
+                4 => {
+                    assert_eq!(req.method(), Method::POST);
+                    assert_eq!(query["profile"], "uga/bup");
+                    assert_eq!(query["biz_id"], "7");
+                    Ok(Bytes::from_static(br#"{"OK":1}"#))
+                }
+                _ => panic!("unexpected request"),
+            }
+        };
+        let result = upload_stream(
+            &client.session(),
+            Profile::Song,
+            b"fLaC".as_slice(),
+            "audio.flac",
+            4,
+            |_| {},
+            send,
+        )
+        .await?;
+        assert_eq!(step.get(), 4);
+        assert_eq!(result.biz_id, 7);
+        let mut invalid: Bucket = serde_json::from_slice(&preupload())?;
+        invalid.biz_id = 0;
+        assert!(Target::from_bucket(&invalid, Profile::Song).is_err());
+        Ok(())
+    })
+}
