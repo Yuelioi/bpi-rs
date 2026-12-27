@@ -37,6 +37,7 @@ tasks:
     desc: Run the same checks as GitHub Actions CI.
     cmds:
       - task: check_all
+      - task: check_api_coverage
       - task: check_feature_matrix
       - task: probe_sanitize_audit
       - task: probe_contract_audit
@@ -75,10 +76,23 @@ tasks:
     cmds:
       - cargo run -p bpi-probe --bin bpi-probe -- batch-run tests/contracts --account account.toml --profiles anonymous,normal,vip --pages 10 --read-only --output target/bpi-probe-runs/read-only
 
+  check_api_coverage:
+    desc: Check the pinned protocol inventory and API guide offline.
+    cmds:
+      - python3 scripts/check-api-coverage.py
+
+  verify_readonly:
+    desc: Verify VIP read-only methods without storing response bodies. Requires a local account.toml.
+    env:
+      BPI_PROBE: '1'
+    cmds:
+      - cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 10 all
+
   api_doc:
-    desc: Generate the AI-friendly API index from contracts and Rust source.
+    desc: Generate the API indexes from contracts and Rust source.
     cmds:
       - cargo run -p bpi-probe --bin bpi-probe -- api-doc tests/contracts --output docs/api-index.md
+      - python3 scripts/check-api-coverage.py --write
 
   contract_test:
     desc: Run the unified offline contract runner.

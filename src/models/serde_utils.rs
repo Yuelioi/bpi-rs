@@ -19,6 +19,23 @@ where
     }
 }
 
+pub(crate) fn optional_u64_from_string_or_number<'de, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Option<u64>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(transparent)]
+    struct Id(#[serde(deserialize_with = "deserialize_u64_from_string_or_number")] u64);
+    Ok(Option::<Id>::deserialize(d)?.map(|id| id.0))
+}
+
+/// 服务以 null 表示已没有条目的列表。缺字段和损坏的条目仍然报错。
+#[cfg(any(feature = "video", feature = "creativecenter"))]
+pub(crate) fn list_or_null<'de, T: Deserialize<'de>, D: Deserializer<'de>>(
+    d: D,
+) -> Result<Vec<T>, D::Error> {
+    Ok(Option::<Vec<T>>::deserialize(d)?.unwrap_or_default())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1,5 +1,17 @@
 //! UPOS 视频与封面音频上传。申请上传使用账号登录态，存储节点只收到短期上传授权。
-use reqwest::{Client, Url, header::HeaderValue};
+use crate::session::RequestSession;
+use futures_util::{StreamExt, stream::FuturesUnordered};
+use reqwest::{Client, RequestBuilder, Url, header::HeaderValue};
+use sha2::Digest;
+use tokio::io::AsyncSeek;
+
+mod checkpoint;
+mod line;
+mod transfer;
+
+pub use checkpoint::UploadCheckpoint;
+use checkpoint::{Binding, State};
+pub use line::UploadLine;
 use serde::{Deserialize, Serialize};
 use std::{path::Path, time::Duration};
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -54,7 +66,7 @@ pub struct UploadProgress {
     pub total: u64,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 struct Bucket {
     chunk_size: u64,
     auth: String,
@@ -122,7 +134,7 @@ fn invalid_target() -> BpiError {
 }
 
 impl Target {
-    fn from_bucket(bucket: Bucket, profile: Profile) -> BpiResult<Self> {
+    fn from_bucket(bucket: &Bucket, profile: Profile) -> BpiResult<Self> {
         // 只接受预上传协议的 //主机 形式。上传凭据不能随重定向发送给别的主机。
         let host = bucket
             .endpoint
@@ -168,7 +180,7 @@ impl Target {
             material: UploadedMaterial {
                 key,
                 biz_id: bucket.biz_id,
-                upos_uri: bucket.upos_uri,
+                upos_uri: bucket.upos_uri.clone(),
             },
         })
     }
@@ -189,134 +201,56 @@ fn check_part(body: &bytes::Bytes) -> BpiResult<()> {
     Err(BpiError::unsupported_response("未收到分片上传成功确认"))
 }
 
-impl Target {
-    async fn transfer(
-        self,
-        profile: Profile,
-        mut reader: impl AsyncRead + Unpin,
-        name: &str,
-        total: u64,
-        mut progress: impl FnMut(UploadProgress),
-        mut send: impl AsyncFnMut(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
-    ) -> BpiResult<UploadedMaterial> {
-        let chunks = total.div_ceil(self.chunk_size);
-        if !(1..=MAX_PARTS).contains(&chunks) {
-            return Err(BpiError::unsupported_response("上传分片数量超出允许范围"));
+/// 视频上传设置。默认由平台分配线路，一次传输一个分片。
+#[derive(Clone, Debug)]
+pub struct VideoUploadOptions {
+    parallelism: u8,
+    line: Option<UploadLine>,
+}
+
+impl Default for VideoUploadOptions {
+    fn default() -> Self {
+        Self {
+            parallelism: 1,
+            line: None,
         }
-        let storage = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
-            .connect_timeout(Duration::from_secs(15))
-            .timeout(Duration::from_secs(300))
-            .build()?;
-        let mut start_url = self.url.clone();
-        start_url.set_query(Some("uploads&output=json"));
-        let init = storage
-            .post(start_url)
-            .header("X-Upos-Auth", self.auth.clone());
-        let body = send(init).await?;
-        wire::check_upload(&body)?;
-        let Started { upload_id } = wire::decode(&body)?;
-        if upload_id.trim().is_empty() {
-            return Err(BpiError::MissingData);
-        }
-        let mut parts = Vec::new();
-        for chunk in 0..chunks {
-            let start = chunk * self.chunk_size;
-            let length = (total - start).min(self.chunk_size);
-            let end = start + length;
-            let size = usize::try_from(length)
-                .map_err(|_| BpiError::unsupported_response("分片长度超出本机可用范围"))?;
-            let mut data = vec![0; size];
-            reader.read_exact(&mut data).await.map_err(file_error)?;
-            let range = Range {
-                upload_id: &upload_id,
-                chunks,
-                total,
-                chunk,
-                size,
-                part_number: chunk + 1,
-                start,
-                end,
-            };
-            let put = storage
-                .put(self.url.clone())
-                .header("X-Upos-Auth", self.auth.clone())
-                .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
-                .query(&range)
-                .body(data);
-            check_part(&send(put).await?)?;
-            parts.push(Part {
-                part_number: chunk + 1,
-                e_tag: "etag",
-            });
-            progress(UploadProgress {
-                uploaded: end,
-                total,
-            });
-        }
-        if reader.read(&mut [0u8; 1]).await.map_err(file_error)? != 0 {
-            return Err(BpiError::invalid_parameter(
-                "video",
-                "上传期间文件大小改变，已停止合并",
-            ));
-        }
-        let complete = storage
-            .post(self.url)
-            .header("X-Upos-Auth", self.auth)
-            .query(&[
-                ("name", name),
-                ("uploadId", upload_id.as_str()),
-                ("biz_id", &self.material.biz_id.to_string()),
-                ("output", "json"),
-                ("profile", profile.name()),
-            ])
-            .json(&serde_json::json!({"parts":parts}));
-        let body = send(complete).await?;
-        wire::check_upload(&body)?;
-        let result: Completed = wire::decode(&body)?;
-        if result.ok != 1 {
-            return Err(BpiError::unsupported_response("素材分片合并未成功"));
-        }
-        Ok(self.material)
     }
 }
 
-impl CreativeCenterClient<'_> {
-    /// 上传本机视频并等待分片合并，不会发布稿件。
-    pub async fn upload_video(&self, path: impl AsRef<Path>) -> BpiResult<UploadedVideo> {
-        self.upload_video_with_progress(path, |_| {}).await
+impl VideoUploadOptions {
+    /// 并发窗口为 1 到 8 个分片，实际缓冲区上限由服务端分片大小决定。
+    pub fn with_parallelism(mut self, parts: u8) -> BpiResult<Self> {
+        if !(1..=8).contains(&parts) {
+            return Err(BpiError::invalid_parameter(
+                "parallelism",
+                "分片并发数应为 1 到 8",
+            ));
+        }
+        self.parallelism = parts;
+        Ok(self)
     }
 
-    /// 顺序读取并上传文件，每个分片确认后回调一次。取消时丢弃此异步任务即可停止后续请求。
-    /// 请求失败不会自动重新上传、合并或投稿。
-    pub async fn upload_video_with_progress(
-        &self,
-        path: impl AsRef<Path>,
-        progress: impl FnMut(UploadProgress),
-    ) -> BpiResult<UploadedVideo> {
-        self.upload_material(Profile::Video, path.as_ref(), progress)
-            .await?
-            .into_video()
+    /// 指定平台返回的 UPOS 线路。同一上传会话不能切换节点。
+    pub fn with_line(mut self, line: UploadLine) -> Self {
+        self.line = Some(line);
+        self
     }
+}
 
-    /// 上传用于 AI 封面推荐的 M4A 音频。音频应从同一视频提取，最大 50 MiB。
-    /// 返回的 UPOS 地址供 [crate::creativecenter::media::AiCoverInput] 使用，不会自动启动生成任务。
-    pub async fn upload_ai_cover_audio(&self, path: impl AsRef<Path>) -> BpiResult<String> {
-        let audio = self
-            .upload_material(Profile::CoverAudio, path.as_ref(), |_| {})
-            .await?;
-        Ok(audio.upos_uri)
-    }
+struct UploadPlan<'a> {
+    profile: Profile,
+    name: &'a str,
+    total: u64,
+    options: VideoUploadOptions,
+}
 
-    async fn upload_material(
-        &self,
+impl<'a> UploadPlan<'a> {
+    async fn open(
+        session: &RequestSession<'_>,
+        path: &'a Path,
         profile: Profile,
-        path: &Path,
-        progress: impl FnMut(UploadProgress),
-    ) -> BpiResult<UploadedMaterial> {
-        let session = self.client.session();
+        options: VideoUploadOptions,
+    ) -> BpiResult<(Self, tokio::fs::File)> {
         if !session.has_login_cookies() {
             return Err(BpiError::auth_required());
         }
@@ -339,54 +273,169 @@ impl CreativeCenterClient<'_> {
                 "请选择非空的普通素材文件",
             ));
         }
-        let total = metadata.len();
-        session.ensure_current()?;
-        Self::upload_stream(&session, profile, file, name, total, progress, wire::send).await
+        Ok((
+            Self {
+                profile,
+                name,
+                total: metadata.len(),
+                options,
+            },
+            file,
+        ))
     }
 
-    async fn upload_stream(
-        session: &crate::session::RequestSession<'_>,
-        profile: Profile,
-        file: impl AsyncRead + Unpin,
-        name: &str,
-        total: u64,
-        progress: impl FnMut(UploadProgress),
-        mut send: impl AsyncFnMut(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
-    ) -> BpiResult<UploadedMaterial> {
-        let mut request = session
+    fn preupload(&self, session: &RequestSession<'_>) -> BpiResult<RequestBuilder> {
+        let request = session
             .get(PREUPLOAD)
             .query(&[
-                ("name", name),
-                ("size", &total.to_string()),
+                ("name", self.name),
+                ("size", &self.total.to_string()),
                 ("r", "upos"),
-                ("profile", profile.name()),
+                ("profile", self.profile.name()),
                 ("ssl", "0"),
                 ("build", "2140000"),
             ])
             .timeout(Duration::from_secs(60));
-        request = match profile {
-            Profile::Video => request.query(&[("version", "2.14.0")]),
+        match self.profile {
+            Profile::Video => {
+                let request = request.query(&[("version", "2.14.0")]);
+                match &self.options.line {
+                    Some(line) => line.apply(request),
+                    None => Ok(request),
+                }
+            }
             Profile::CoverAudio => {
-                if !name.to_ascii_lowercase().ends_with(".m4a") || total > 50 * 1024 * 1024 {
+                if !self.name.to_ascii_lowercase().ends_with(".m4a")
+                    || self.total > 50 * 1024 * 1024
+                {
                     return Err(BpiError::invalid_parameter(
                         "audio",
                         "请选择不超过 50 MiB 的 M4A 音频",
                     ));
                 }
-                request.query(&[
+                Ok(request.query(&[
                     ("version", "2.14.0.0"),
                     ("webVersion", "2.14.0"),
                     ("threads", "2"),
-                ])
+                ]))
             }
-        };
-        let body = send(request).await?;
-        wire::check_upload(&body)?;
-        let bucket: Bucket = wire::decode(&body)?;
-        session.ensure_current()?;
-        Target::from_bucket(bucket, profile)?
-            .transfer(profile, file, name, total, progress, send)
+        }
+    }
+
+    async fn upload(
+        &self,
+        session: &RequestSession<'_>,
+        reader: impl AsyncRead + Unpin,
+        mut progress: impl FnMut(UploadProgress),
+        send: impl AsyncFn(RequestBuilder) -> BpiResult<bytes::Bytes>,
+    ) -> BpiResult<UploadedMaterial> {
+        self.transfer(
+            session,
+            reader,
+            None,
+            None,
+            |p, _| {
+                if p.uploaded > 0 {
+                    progress(p);
+                }
+                Ok(())
+            },
+            send,
+        )
+        .await
+    }
+
+    async fn resume(
+        &self,
+        session: &RequestSession<'_>,
+        mut reader: impl AsyncRead + AsyncSeek + Unpin,
+        previous: Option<&UploadCheckpoint>,
+        mut save: impl FnMut(UploadProgress, &UploadCheckpoint) -> BpiResult<()>,
+        send: impl AsyncFn(RequestBuilder) -> BpiResult<bytes::Bytes>,
+    ) -> BpiResult<UploadedVideo> {
+        let binding = Binding::new(session, self.name, &mut reader).await?;
+        let state = previous
+            .map(|checkpoint| binding.open(checkpoint))
+            .transpose()?;
+        self.transfer(
+            session,
+            reader,
+            state,
+            Some(binding.digest),
+            |progress, state| save(progress, &binding.seal(state)?),
+            send,
+        )
+        .await?
+        .into_video()
+    }
+}
+
+impl CreativeCenterClient<'_> {
+    /// 上传本机视频并等待分片合并，不会发布稿件。
+    pub async fn upload_video(&self, path: impl AsRef<Path>) -> BpiResult<UploadedVideo> {
+        self.upload_video_with_progress(path, |_| {}).await
+    }
+
+    /// 顺序读取并上传文件，每个分片确认后回调一次。取消时丢弃此异步任务即可停止后续请求。
+    /// 请求失败不会自动重新上传、合并或投稿。
+    pub async fn upload_video_with_progress(
+        &self,
+        path: impl AsRef<Path>,
+        progress: impl FnMut(UploadProgress),
+    ) -> BpiResult<UploadedVideo> {
+        self.upload_video_with_options(path, VideoUploadOptions::default(), progress)
             .await
+    }
+
+    /// 选择 CDN 和并发数。进度按已确认字节数累计，分片可能乱序到达。
+    pub async fn upload_video_with_options(
+        &self,
+        path: impl AsRef<Path>,
+        options: VideoUploadOptions,
+        progress: impl FnMut(UploadProgress),
+    ) -> BpiResult<UploadedVideo> {
+        let session = self.client.session();
+        let (plan, file) =
+            UploadPlan::open(&session, path.as_ref(), Profile::Video, options).await?;
+        plan.upload(&session, file, progress, wire::send)
+            .await?
+            .into_video()
+    }
+
+    /// 首次上传传入 None。中断后传入最后一次保存的断点，可调整并发数，不能切换线路。
+    ///
+    /// 回调在会话建立或恢复后及每次分片确认后执行。回调需原子替换旧断点，
+    /// 返回错误会停止继续发送。进度到达总长度时断点进入合并阶段，
+    /// 不能重发合并请求。成功后请删除断点。全过程不会送审或发稿。
+    pub async fn upload_video_resumable(
+        &self,
+        path: impl AsRef<Path>,
+        options: VideoUploadOptions,
+        previous: Option<&UploadCheckpoint>,
+        save: impl FnMut(UploadProgress, &UploadCheckpoint) -> BpiResult<()>,
+    ) -> BpiResult<UploadedVideo> {
+        let session = self.client.session();
+        let (plan, file) =
+            UploadPlan::open(&session, path.as_ref(), Profile::Video, options).await?;
+        plan.resume(&session, file, previous, save, wire::send)
+            .await
+    }
+
+    /// 上传用于 AI 封面推荐的 M4A 音频。音频应从同一视频提取，最大 50 MiB。
+    /// 返回的 UPOS 地址供 [crate::creativecenter::media::AiCoverInput] 使用，不会自动启动生成任务。
+    pub async fn upload_ai_cover_audio(&self, path: impl AsRef<Path>) -> BpiResult<String> {
+        let session = self.client.session();
+        let (plan, file) = UploadPlan::open(
+            &session,
+            path.as_ref(),
+            Profile::CoverAudio,
+            VideoUploadOptions::default(),
+        )
+        .await?;
+        Ok(plan
+            .upload(&session, file, |_| {}, wire::send)
+            .await?
+            .upos_uri)
     }
 }
 

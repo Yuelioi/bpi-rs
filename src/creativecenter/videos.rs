@@ -62,6 +62,7 @@ pub struct PageInfo {
 /// 稿件列表数据
 #[derive(Debug, Serialize, Clone, Deserialize)]
 pub struct SpArchivesData {
+    #[serde(deserialize_with = "crate::models::serde_utils::list_or_null")]
     pub arc_audits: Vec<ArcAudit>,
     pub page: PageInfo,
     pub play_type: i64,

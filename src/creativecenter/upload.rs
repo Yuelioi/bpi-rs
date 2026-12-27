@@ -8,7 +8,7 @@ use std::path::Path;
 use tokio::io::AsyncReadExt;
 
 mod video;
-pub use video::{UploadProgress, UploadedVideo};
+pub use video::{UploadCheckpoint, UploadLine, UploadProgress, UploadedVideo, VideoUploadOptions};
 
 const COVER: &str = "https://member.bilibili.com/x/vu/web/cover/up";
 const MAX_COVER: usize = 20 * 1024 * 1024;

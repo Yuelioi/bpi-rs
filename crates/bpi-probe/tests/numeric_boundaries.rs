@@ -258,3 +258,110 @@ fn numeric_boundaries_use_registered_decoders() -> Result<(), Box<dyn std::error
     }
     Ok(())
 }
+
+// 线上仅记录字段形状。复现时修改已有脱敏样本，不保存账号或原始回执。
+#[test]
+fn live_shape_variants_are_field_specific() -> Result<(), Box<dyn std::error::Error>> {
+    let fixture = |path: &str| -> Result<Value, Box<dyn std::error::Error>> {
+        Ok(serde_json::from_slice(&fs::read(
+            Path::new(ROOT).join(path),
+        )?)?)
+    };
+    for (model, file, path) in [
+        (
+            "SeasonListData",
+            "creativecenter/season/list/responses/vip.success.json",
+            "/data/seasons",
+        ),
+        (
+            "SeasonListData",
+            "creativecenter/season/list/responses/vip.success.json",
+            "/data/seasons/0/part_episodes",
+        ),
+        (
+            "SpArchivesData",
+            "creativecenter/videos/archives-list/responses/vip.success.json",
+            "/data/arc_audits",
+        ),
+        (
+            "GetSeriesArchivesData",
+            "video/collection-read/series-archives/responses/success.json",
+            "/data/archives",
+        ),
+    ] {
+        let mut data = fixture(file)?;
+        *data.pointer_mut(path).expect("列表字段") = Value::Null;
+        parse_registered_response_model(model, &data)?;
+        for invalid in [json!(false), json!({}), json!([false])] {
+            *data.pointer_mut(path).unwrap() = invalid;
+            assert!(parse_registered_response_model(model, &data).is_err());
+        }
+    }
+    for (model, file, path) in [
+        (
+            "DynamicForwardData",
+            "dynamic/detail/forwards/responses/vip.success.json",
+            "/data/items/0/user/pendant/expire",
+        ),
+        (
+            "DynamicForwardInfoData",
+            "dynamic/detail/forward-item/responses/vip.success.json",
+            "/data/item/user/pendant/expire",
+        ),
+    ] {
+        let mut data = fixture(file)?;
+        let pendant = path.strip_suffix("/expire").unwrap();
+        for good in [
+            json!(null),
+            json!(0),
+            json!("0"),
+            json!(u64::MAX.to_string()),
+        ] {
+            data.pointer_mut(pendant).unwrap()["n_pid"] = good;
+            parse_registered_response_model(model, &data)?;
+        }
+        for bad in [
+            json!(-1),
+            json!("-1"),
+            json!(""),
+            json!(1.5),
+            json!("18446744073709551616"),
+        ] {
+            data.pointer_mut(pendant).unwrap()["n_pid"] = bad;
+            assert!(parse_registered_response_model(model, &data).is_err());
+        }
+        data.pointer_mut(pendant).unwrap()["n_pid"] = json!("123");
+        for good in [json!(0), json!("0"), json!(u64::MAX.to_string())] {
+            *data.pointer_mut(path).expect("过期时间") = good;
+            parse_registered_response_model(model, &data)?;
+        }
+        for bad in [
+            json!("-1"),
+            json!("x"),
+            json!("18446744073709551616"),
+            json!(1.5),
+            Value::Null,
+        ] {
+            *data.pointer_mut(path).unwrap() = bad;
+            assert!(parse_registered_response_model(model, &data).is_err());
+        }
+    }
+    let mut nav = fixture("dynamic/feed/nav/responses/vip.success.json")?;
+    nav["data"]["items"][0]["type"] = json!(512);
+    let model: bpi_rs::dynamic::nav::DynamicNavData = serde_json::from_value(nav["data"].clone())?;
+    assert_eq!(model.items[0].type_num, 512);
+    nav["data"]["items"][0]["type"] = json!(-1);
+    assert!(parse_registered_response_model("DynamicNavData", &nav).is_err());
+    let mut data = fixture("opus/space-read/space-feed/responses/success.json")?;
+    data["data"]
+        .as_object_mut()
+        .unwrap()
+        .remove("update_num")
+        .unwrap();
+    let model: bpi_rs::opus::SpaceData = serde_json::from_value(data["data"].clone())?;
+    assert_eq!(model.update_num, None);
+    data["data"]["update_num"] = json!(0);
+    let model: bpi_rs::opus::SpaceData = serde_json::from_value(data["data"].clone())?;
+    assert_eq!(model.update_num, Some(0));
+    Ok(())
+}

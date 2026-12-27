@@ -16,7 +16,8 @@
 | 检查封面任务 | `ai_cover_status` | `private-read`，只查一次 |
 | 上传推荐素材 | `upload_ai_cover_audio`、`upload_ai_cover_frame` | `mutating`，传输音轨和帧图 |
 | 创建或启动推荐 | `create_ai_cover_task`、`start_ai_cover_task` | `mutating`，两项 GET 都会改变任务，可能占用生成次数 |
-| 上传视频素材 | `upload_video`、`upload_video_with_progress` | `mutating`，向平台传输文件 |
+| 查询 UPOS 上传线路 | `upload_lines` | 只读取可选线路，不申请素材或发送测速数据 |
+| 上传视频素材 | `upload_video`、`upload_video_with_progress`、`upload_video_with_options`、`upload_video_resumable` | `mutating`，向平台传输文件 |
 | 上传封面 | `upload_cover_file`、`upload_cover` | `mutating`，向平台传输图片 |
 | 投递新稿 | `submit` | `mutating`，提交审核，可能公开展示 |
 | 读取本人原稿 | `editable_archive` | `private-read`，可能包含未公开信息 |
@@ -125,6 +126,44 @@ async fn submit_after_review(client: &BpiClient, params: SubmitParams) -> BpiRes
 - 上传按服务端指定的分片大小顺序读取。进度达到文件大小后仍需等待合并完成。任一环节失败都不会自动投稿。存储节点使用单独的直连客户端，未继承业务客户端的代理或 Cookie。
 - 投稿超时、断线、回执解码失败或没有返回稿件编号时，请先用 `archives_list` 或创作中心核实状态。重复调用可能产生重复稿件。稿件列表的 `ArcAudit.stat` 为 `Option<ArchiveStat>`。统计信息为空时，仍可按稿件编号和分 P 核对，不能据此判定投稿失败。
 - 受理后用返回的 BV 号调用 `editable_archive`。私密稿应确认 `visibility() == Some(Visibility::SelfOnly)`，编辑后再核对一次。审核期间匿名查询失败不能单独证明稿件是私密的。
+
+## 选择上传线路、并发数和断点续传
+
+默认由平台选择线路，逐片上传。需要并发时可以给 `upload_video_with_options` 传入 `VideoUploadOptions`。并发数允许 1 到 8，内存占用随分片大小和并发数增长。每个分片最多 64 MiB。中断后想保留已传进度，请从第一次上传起使用 `upload_video_resumable`。
+
+```no_run
+use bpi_rs::{BpiClient, BpiError, BpiResult};
+use bpi_rs::creativecenter::{UploadCheckpoint, UploadedVideo, VideoUploadOptions};
+
+async fn upload(
+    client: &BpiClient,
+    path: &str,
+    cdn: Option<&str>,
+    previous: Option<&[u8]>,
+    mut save: impl FnMut(&[u8]) -> BpiResult<()>,
+) -> BpiResult<UploadedVideo> {
+    let creator = client.creativecenter();
+    let mut options = VideoUploadOptions::default().with_parallelism(3)?;
+    let checkpoint = previous.map(UploadCheckpoint::from_bytes).transpose()?;
+    if let Some(name) = cdn {
+        let line = creator.upload_lines().await?.into_iter()
+            .find(|line| line.cdn() == name)
+            .ok_or_else(|| BpiError::invalid_parameter("cdn", "请选择当前可用的线路"))?;
+        options = options.with_line(line);
+    }
+    creator.upload_video_resumable(path, options, checkpoint.as_ref(), |progress, state| {
+        save(state.as_bytes())?;
+        println!("已确认 {} / {} 字节", progress.uploaded, progress.total);
+        Ok(())
+    }).await
+}
+```
+
+- 首次上传将 `previous` 设为 `None`。可先调用 `upload_lines()` 查看 `cdn()` 和 `zone()`，再选择对应线路。只有明确指定线路才会附加选线参数。
+- 为每份素材单独保存最新断点。`save` 在建立会话和确认分片时同步调用，应把密文原子替换到自己的私有存储中，失败时返回错误停止上传。SDK 不自动写入本地文件。不要让多个进程使用同一断点。
+- 中断后用原登录态读取最新密文并通过 `previous` 传回，`cdn` 传 `None` 沿用原节点。并发数可以调整。续传需要完整账号配置。SDK 会预读文件计算指纹，再按分片读取并复核内容，跳过已确认分片。即使分片乱序完成也只补缺口。
+- 账号、登录态、文件名或内容改变时不会使用旧断点。若平台短期授权已过期，请先核实素材状态，再决定是否新建上传。
+- 进度达到总长度时保存的断点用于阻止重复合并，实际成功以方法返回的 `UploadedVideo` 为准。合并回执不明时先检查创作中心，不要恢复更早的断点。成功后删除该断点。
 
 ## 核对多 P 和定时时间
 
@@ -237,6 +276,8 @@ async fn change_part(
 
 ## 验证接口
 
+手动选线、并发乱序确认、断点续传和中断保护使用模拟回执验证，未进行线上断点上传。
+
 已用作者账号实测投稿权限、声明选项、普通话题准入及活动查询、话题与标签推荐、主标题及分 P 标题预检、分区预测、视频预检、智能封面生成，以及单 P 云草稿新建、更新与回读。另已实测分片上传与合并、单 P 私密投稿、修改简介、补充 4:3 封面和给已有稿件添加普通话题。
 
 另已用一条新的仅自己可见稿件实测双比例封面、两段定时投稿、改期、交换两个分 P、追加第三段和取消定时。每步分别回读确认。结束时作者端明确返回 `is_only_self = 1` 和 `dtime = 0`，`editable_archive` 与 `archive_videos` 的三个 CID 和标题顺序一致。该测试没有等待到点发布。
@@ -252,6 +293,8 @@ BPI_LIVE_TEST=1 cargo test --locked --no-default-features --features creativecen
 ## 协议参考
 
 - [B 站创作中心投稿页](https://member.bilibili.com/platform/upload/video/frame)及[该版网页的请求格式](https://s1.hdslb.com/bfs/static/creator-monorepo/videoup/static/js/index.41265807.js)
+- [biliup 的 UPOS 线路参数](https://github.com/biliup/biliup/blob/212b5c2e4a2fb5a04e1e7bcffd0f39d86b80a37a/crates/biliup/src/uploader/line.rs)
+- [ATP 的分片恢复流程](https://github.com/WindustH/atp/blob/adfb90b477a79b677414eb2c1fcae4792cebc325/crates/atp-bilibili/src/uploads.rs)
 - [biliup 的 UPOS 分片流程](https://github.com/biliup/biliup/blob/212b5c2e4a2fb5a04e1e7bcffd0f39d86b80a37a/crates/biliup/src/uploader/line/upos.rs)
 - [biliup 的稿件编辑处理](https://github.com/biliup/biliup/blob/212b5c2e4a2fb5a04e1e7bcffd0f39d86b80a37a/crates/biliup/src/uploader/archive_edit.rs)
 - [社区整理的创作中心投稿协议](https://incredibleworld.github.io/bilibili-API-collect/docs/creativecenter/upload.html)

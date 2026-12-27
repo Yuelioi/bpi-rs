@@ -38,4 +38,4 @@ pub use publishing::{
     RecommendedTag, SubmissionCategory, SubmissionTopic, TagCheck, TopicPage, TopicPageInfo,
     UploadTemplate,
 };
-pub use upload::{UploadProgress, UploadedVideo};
+pub use upload::{UploadCheckpoint, UploadLine, UploadProgress, UploadedVideo, VideoUploadOptions};

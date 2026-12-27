@@ -1,3 +1,6 @@
+#[cfg(feature = "api")]
+pub mod api;
+
 #[cfg(feature = "activity")]
 pub mod activity;
 

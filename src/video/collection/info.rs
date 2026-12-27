@@ -196,6 +196,7 @@ pub struct GetSeriesArchivesData {
     /// 页码信息
     pub page: PageInfo,
     /// 视频信息列表
+    #[serde(deserialize_with = "crate::models::serde_utils::list_or_null")]
     pub archives: Vec<Archive>,
 }
 

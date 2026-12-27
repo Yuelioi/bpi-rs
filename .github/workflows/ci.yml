@@ -43,6 +43,9 @@ jobs:
       - name: Check examples
         run: cargo check --examples --all-features
 
+      - name: Check protocol inventory and documentation
+        run: python3 scripts/check-api-coverage.py
+
       - name: Check SDK features in isolation
         run: python3 scripts/check-features.py
 

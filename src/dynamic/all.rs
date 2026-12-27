@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::dynamic::serde_utils::deserialize_u64_from_string_or_number;
+use crate::models::serde_utils::deserialize_u64_from_string_or_number;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct DynamicAllData {

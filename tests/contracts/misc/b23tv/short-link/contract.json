@@ -4,7 +4,7 @@
   "module": "misc",
   "batch": "b23tv",
   "endpoint": "short-link",
-  "risk": "public-read",
+  "risk": "mutating",
   "status": "promoted",
   "profiles": [
     "anonymous",

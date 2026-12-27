@@ -1,5 +1,18 @@
 # bpi-rs
 
+> [!TIP]
+> **我们现在支持视频投稿了！**
+>
+> 上传视频、设置 16:9 和 4:3 双封面、选择分区、检查标签和话题后，可以先存云草稿，也可以直接投稿或定时发布。已投稿件支持编辑、调整分 P 顺序和追加分 P。
+>
+> [查看投稿示例](docs/creator-publishing.md) · 请使用当前源码并启用 `creativecenter` 功能。只想备稿时，调用 `save_draft` 即可。**调用 `submit` 会送审，即使选择「仅自己可见」也一样。**
+
+### 新增能力
+
+- [按接口查调用方式](docs/api-coverage.md) · 对照 bilibili-api-python 17.4.2 的 451 组 HTTP 方法与地址，可按 [Python 原名](docs/api-routes.md) 找 Rust 入口。游戏、风纪、投票、一起看等有专用方法。部分旧地址会返回 404，使用前请核对目标接口。
+- [实时接收直播弹幕](docs/live-socket.md) · 订阅直播间事件，处理人气、断线和压缩消息。
+- [大文件投稿](docs/creator-publishing.md) · 支持选择 UPOS 线路、并发上传和加密断点续传。
+
 ## 相关项目
 
 - [bpi-py](https://github.com/Yuelioi/bpi-py)：Python 版本。
@@ -129,7 +142,7 @@ async fn main() -> BpiResult<()> {
 当前模块客户端包括：
 
 ```text
-activity, article, audio, bangumi, cheese, clientinfo, comment,
+activity, api, article, audio, bangumi, cheese, clientinfo, comment,
 creativecenter, danmaku, dynamic, electric, fav, historytoview,
 live, login, manga, message, misc, note, opus, search, user,
 video, video_ranking, vip, wallet, web_widget
@@ -148,6 +161,8 @@ BPI_RUN_EXAMPLE=1 cargo run --example module_clients
 
 | 调用位置 | 需要处理的变化 |
 | --- | --- |
+| 动态与图文 | `DynamicNavItem.type_num` 从 `u8` 扩至 `u32`。`SpaceData.update_num` 改为 `Option<u32>`，可用 `if let Some(count)` 区分未返回与零次更新。 |
+| 转发、合集和投稿列表 | 转发头像框的过期时间和新版 ID 可读取数字或十进制字符串。部分列表在无数据时返回 `null`，SDK 将这些明确的空列表返回为 `Vec::new()`。 |
 | 创作中心统计 | `article_trend()`、`play_source()` 在暂无统计时返回 `Ok(None)`。列表项的 `ArcAudit.stat` 也可能为空。 |
 | 短信登录 | `login_with_sms()` 返回 `BpiResult<()>`。手机号可传字符串。只有回执确认成功且包含完整登录信息才会替换账号。 |
 | 回执解析 | 标准 JSON 响应须明确提供 `code` 或 `errno`。业务失败时 `ApiEnvelope::from_slice()` 保留业务码并忽略失败数据。写入未确认时先回读，避免重复操作。 |
@@ -280,6 +295,7 @@ if status.code == 0 {
 
 | 文档 | 内容 |
 | --- | --- |
+| [协议入口速查](docs/api-routes.md) | 查看参数位置、风险、登录要求、Python 定义名和同地址契约。详见[调用与验证](docs/api-coverage.md)。 |
 | [API 索引](docs/api-index.md) | 自动生成的接口清单，包含函数说明、风险分类、profiles、URL、契约路径和 Rust 模型，可作为 AI 理解本仓库 API 的接口地图。 |
 | [开发和验证](docs/development.md) | 本地检查、Taskfile 入口、API 索引生成、只读 Probe、账号配置和风险门控。 |
 | [视频上传、云草稿与投稿](docs/creator-publishing.md) | 查权限和创作声明，校验话题、标题与视频，获取标签、分区和双尺寸封面推荐。可分步保存云草稿、投递和编辑，修改标签时保留已有话题。 |

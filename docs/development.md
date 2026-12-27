@@ -17,6 +17,12 @@
 
 业务模块优先调用 `send_bpi_payload`。仅当接口确实允许空数据时使用 `send_bpi_optional_payload`。客户端已设置默认头，业务层不应重复添加。多步写入保存 `client.session()` 的结果，复用它读取账号、CSRF 和构造请求，写入前调用 `ensure_current()`。不要跨网络等待持有锁。上传存储连接必须与业务连接隔离。
 
+## 协议表与只读回归
+
+固定地址、参数分配与调用权限在 `src/api/`，账户信息始终来自当前会话。维护时先用 `python3 scripts/check-api-coverage.py --wheel <本地发布包.whl>` 对比定义名、方法和完整 URL，逐项复核风险、签名和正文编码。运行 `task api_doc` 后检查两个索引的差异。新增上游版本时同步基准摘要和离线用例。
+
+`task ci` 校验协议清单、独立功能编译和离线测试。经账号所有者许可后，可在本机单独运行 `task verify_readonly`。探针只使用本机 `vip`，只输出方法名、状态、错误码和页数，不创建响应样本。范围与退出码见[协议调用与验证](api-coverage.md)。不将账号交给 GitHub Actions。
+
 ## 默认检查
 
 默认检查应保持离线、稳定，不依赖账号，也不能触发有副作用接口。

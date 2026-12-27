@@ -4,7 +4,7 @@
   "module": "live",
   "batch": "telemetry-read",
   "endpoint": "heartbeat",
-  "risk": "public-read",
+  "risk": "mutating",
   "status": "promoted",
   "profiles": [
     "anonymous",
