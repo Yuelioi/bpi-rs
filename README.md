@@ -76,6 +76,27 @@ async fn main() -> BpiResult<()> {
 }
 ```
 
+## 选择网络
+
+默认 HTTP 客户端跟随本机网络，适用于国内站、国际站公开资料、原始弹幕和上传。也可以为某个客户端指定代理或选择直连。
+
+```rust
+use bpi_rs::{BpiClient, BpiResult, client::Proxy};
+
+fn clients() -> BpiResult<()> {
+    let _system = BpiClient::new()?;
+    let _direct = BpiClient::builder().no_proxy(true).build()?;
+    let _custom = BpiClient::builder()
+        .proxy(Proxy::all("http://127.0.0.1:7890")?)
+        .build()?;
+    Ok(())
+}
+```
+
+- 默认使用 reqwest 支持的环境变量和系统代理。显式代理按添加顺序匹配，未匹配的请求直连。`no_proxy(true)` 关闭自动选择，已添加的显式规则仍有效。
+- 仅使用可信代理。不要把含口令的地址写进源码、命令行或日志。请求失败时不会自动切换网络或账号。
+- 上传存储使用独立客户端，不携带站内 Cookie。国际站只读公开资料。[直播弹幕长连接](docs/live-socket.md)使用独立的 WSS 直连。
+
 ## 登录态接口
 
 需要登录的接口请显式传 Cookie：
@@ -111,6 +132,8 @@ let client = BpiClient::builder().account(account).build()?;
 ```
 
 请只使用你有权使用的账号凭据，并妥善保管 Cookie、`SESSDATA`、CSRF token 等敏感信息，不要将它们提交到仓库、日志或公开环境。
+
+`client.login().daily_reward().await?` 读取登录、观看、分享等任务进度。只关心今天的投币经验，可单独调用 `client.login().today_coin_exp().await?.value`。两项都要求有效的登录态，均不会投币、签到或领奖。遇到 HTTP 412 时，不能据此断定任务未完成。
 
 ## 常用模块
 
@@ -176,6 +199,7 @@ BPI_RUN_EXAMPLE=1 cargo run --example module_clients
 | 热门、每周必看、入站必刷、排行榜和分区稿件 | 列表条目统一为 `video_ranking::ranking::RankingVideoItem`。用 `item.aid`、`item.owner.mid`、`item.stat.view` 等字段读取。榜单特有字段保留在 `item.inner`，作者和统计的扩展字段在各自的 `extra` 中。 |
 | 专栏卡片和用户等级 | `ArticleCard.attributes`、`dynamic` 可缺失。可识别的卡片数据异常时会返回错误。`NextExp` 按整数或满级标记 `"--"` 读写，存过旧枚举 JSON 的调用方需更新读写逻辑。 |
 | AV 与 BV 互转 | `bvid_to_avid` 和 `avid_to_bvid` 返回 `BpiResult`。调用处加 `?` 或处理格式、长度和范围错误。 |
+| 网络配置 | 默认从强制直连改为跟随本机网络。需要保持直连时使用 `BpiClient::builder().no_proxy(true)`。参见[网络示例](#选择网络) |
 | 自定义 HTTP | 默认客户端关闭自动重定向和重试，仅对 HTTPS 下的 `bilibili.com` 及其子域附带 SDK 登录 Cookie。注入自有 reqwest 客户端时，请自行配置 Cookie、代理、重定向及重试策略。 |
 
 手工构造响应结构体的调用方也要补齐新增字段，包括根评论、会员标签、课程合作者和音量、专栏发布信息、推荐统计以及稿件作者等。非法数字、非有限弹幕时间和未知杜比类型会返回解析错误。调用方应先检查回执和字段，避免将错误当成进度或余额为零。

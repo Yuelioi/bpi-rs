@@ -219,6 +219,62 @@ fn builder_accepts_explicit_proxy_configuration() -> Result<(), BpiError> {
     Ok(())
 }
 
+#[cfg(all(feature = "danmaku", feature = "creativecenter"))]
+#[test]
+fn explicit_proxy_covers_http_raw_and_storage_without_leaking_business_headers() -> BpiResult<()> {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    // 代理和目标共用一个临时环回端口，不需要平台、DNS 或真实账号。
+    tokio::runtime::Builder::new_current_thread()
+        .enable_io()
+        .enable_time()
+        .build()
+        .unwrap()
+        .block_on(async {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let proxy = format!("http://{}", listener.local_addr().unwrap());
+            let url = format!("{proxy}/check");
+            let builder = BpiClient::builder()
+                .cookie("SESSDATA=synthetic")
+                .user_agent("business-test")
+                .proxy(reqwest::Proxy::all(&proxy)?);
+            assert!(!format!("{builder:?}").contains(&proxy));
+            let api = builder.build()?;
+            let storage = api.storage_client_builder().build()?;
+            for (request, business) in [
+                (api.get(&url), true),
+                (api.get_without_response_decoding(&url), true),
+                (storage.get(&url), false),
+            ] {
+                let serve = async {
+                    let (mut socket, _) = listener.accept().await.unwrap();
+                    let mut reader = BufReader::new(&mut socket);
+                    let mut headers = String::new();
+                    while !headers.ends_with("\r\n\r\n") {
+                        assert!(reader.read_line(&mut headers).await.unwrap() > 0);
+                        assert!(headers.len() < 8192);
+                    }
+                    // 同一个监听端口也能接直连。只有通过代理才使用绝对 URI。
+                    assert!(headers.starts_with(&format!("GET {url} HTTP/1.1\r\n")));
+                    assert!(!headers.to_ascii_lowercase().contains("cookie:"));
+                    assert_eq!(headers.contains("business-test"), business);
+                    assert_eq!(headers.to_ascii_lowercase().contains("referer:"), business);
+                    assert_eq!(headers.to_ascii_lowercase().contains("origin:"), business);
+                    socket
+                        .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                        .await
+                        .unwrap();
+                };
+                let (_, result) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+                    tokio::join!(serve, request.send())
+                })
+                .await
+                .unwrap();
+                assert_eq!(result?.status(), 204);
+            }
+            Ok(())
+        })
+}
+
 #[test]
 fn builder_keeps_wbi_key_cache_isolated_between_clients() -> Result<(), BpiError> {
     let first = BpiClient::new()?;

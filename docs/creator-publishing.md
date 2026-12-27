@@ -123,7 +123,7 @@ async fn submit_after_review(client: &BpiClient, params: SubmitParams) -> BpiRes
 - `validate()` 只在本地检查参数，包括简介长度、重复素材和发布时间。`submit` 会再次检查。标签不能为空或重复，最多十个。
 - 多 P 稿件使用 `with_part` 按顺序加入素材。转载须使用 `Copyright::Repost` 指明来源。公开稿选择 `Visibility::Public`。
 - 定时稿使用 `scheduled_at` 传入未来的 UTC 时间。平台会继续校验预约范围。
-- 上传按服务端指定的分片大小顺序读取。进度达到文件大小后仍需等待合并完成。任一环节失败都不会自动投稿。存储节点使用单独的直连客户端，未继承业务客户端的代理或 Cookie。
+- 上传按服务端指定的分片大小顺序读取。进度达到文件大小后仍需等待合并完成。任一环节失败都不会自动投稿。存储节点使用独立连接池，遵循 SDK 构建器选择的系统、直连或指定代理规则。它不共享业务 Cookie、站内来源头或外部注入的 reqwest 客户端。
 - 投稿超时、断线、回执解码失败或没有返回稿件编号时，请先用 `archives_list` 或创作中心核实状态。重复调用可能产生重复稿件。稿件列表的 `ArcAudit.stat` 为 `Option<ArchiveStat>`。统计信息为空时，仍可按稿件编号和分 P 核对，不能据此判定投稿失败。
 - 受理后用返回的 BV 号调用 `editable_archive`。私密稿应确认 `visibility() == Some(Visibility::SelfOnly)`，编辑后再核对一次。审核期间匿名查询失败不能单独证明稿件是私密的。
 

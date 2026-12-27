@@ -115,6 +115,12 @@ task probe_read_only
 
 `batch-run` 默认不会运行网络请求，必须设置 `BPI_PROBE=1`。`mutating`、`spending`、`login-session` 还需要额外环境变量门控，避免误触发有副作用接口。`--pages` 默认为 `10`，会展开本身带 `page`、`pn` 或 `pageNum` 的普通分页契约；`historytoview.history_list` 使用响应里的 `data.cursor.max/view_at/business` 继续翻页；非分页契约仍只运行一次。
 
+## 巡检连接与账号
+
+`bpi-verify` 在一轮契约巡检中按登录配置和解压方式分别复用连接池与导航缓存。匿名请求不会命中已登录客户端。启用每日奖励检查时，先核对登录和 VIP 身份，再查当天状态，最后运行分页。`--only` 只执行选中项及其前置检查。
+
+业务、原始弹幕和上传连接使用相同的网络选择，各自保留请求头和超时边界。传入外部 `reqwest_client` 时，业务请求使用该客户端自身的代理与重试策略。[网络配置示例](../README.md#选择网络)涵盖 SDK 自建客户端。
+
 ## 账号配置
 
 本地 `account.toml` 只支持结构化 profile：

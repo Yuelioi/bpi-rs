@@ -87,7 +87,10 @@ async fn example() -> BpiResult<()> {
 | `user.EVENTS` 返回 HTTP 404 | 可读取本人 `creative_center.UPLOAD_MANAGER_VIDEO` 的 `ctime` 和正数 `dtime`，按页整理创建记录与设置的定时时间，不能据此断定实际公开时间 |
 | `video.PBP` 返回 HTTP 404 | 对 `danmaku().segment(...)` 的结果调用 `density(bucket_seconds)`，按视频绝对时间统计当前段的弹幕量。只保留非空区间，负进度另计。没有还原平台高能曲线 |
 | `bangumi.COLLECTIVE_INFO_OVERSEA` 返回 HTTP 502 | [国际站](https://www.bilibili.tv/en/play/2433174)公开资料用 `bangumi().international_season(id)`，传国际站的非零季编号。独立请求不携带国内站账号信息，也不取播放地址。国内站仍用 `bangumi().detail_by_season_id(...)` |
-| `live_area.LIST` 返回 `-352`，漫画 `DETAIL`、`INDEX`、`EPISODE_IMAGES` 返回 `99` | 平台拒绝了这些请求。保留原码，未模拟浏览器验证或重发受限请求 |
+| `login.daily_reward` 可能返回 HTTP 412 | 需要已登录账号。遇到平台限制时停止，不能判断任务完成状态。只查今日投币经验有独立的 `login().today_coin_exp()` |
+| 动态转发可能返回 `-352` | `dynamic().forwards(...)` 使用当前客户端的身份。请求前选择匿名或已配置账号，受限时不自动换身份重试 |
+| `live_area.LIST` 返回 `-352` | `live().area_list()` 可查分区名称和编号。关键词搜索 `live_room` 可以查直播间，结果不代表完整的分区列表 |
+| 漫画 `DETAIL`、`INDEX`、`EPISODE_IMAGES` 返回 `99` | `search.MANGA` 可按关键词查概要，`manga.INDEX_PARAMS` 仅提供筛选条件，`manga.EPISODE_INFO` 仅提供单话资料。完整章节和正文请用官方阅读器 |
 | `app.SPLASH_BRAND`、`watchroom.INFO`、`watchroom.SEASON`、`user.UPOWER_QA_DETAIL` 缺少前提 | 需要已获授权的应用签名、已有房间或可访问的提问。SDK 不提供应用密钥，探针不会创建房间或付费获取数据 |
 | `video.CID_INFO` 在第三方域名上 | 只接受一个非零公开 CID，不发送 Cookie、CSRF、站内来源头。是否可达取决于网络和第三方服务 |
 | 无数据的成功回执 | `common.NICKNAME_CHECK_NICKNAME` 仅返回确认。专栏排行、专栏管理、动态推荐话题、用户预约可能没有数据，此时返回 `Ok(None)`，实体字段仍需有内容的样例验证 |
@@ -139,6 +142,13 @@ BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.to
 | `extended` | 没有同地址 VIP 契约的只读协议。需要详情编号时先取前置列表，验证实际响应类型 |
 | `current` | 现用业务方法。确认有效条目、匹配的编号、可读的分镜等。按方法名筛选时会包含必要的相册或话题搜索 |
 | `all` | 合并以上范围。不同业务方法可能共用一个地址，检查项数和 URL 数不能相加 |
+
+有权访问的样例可以通过本次进程的环境变量提供。它们只在对应的 `extended --only` 查询中生效。不要把实际编号写在脚本或仓库里。`all`、未筛选的 `extended` 和 `--after` 不读取这两项。
+
+| 只读目标 | 样例来源和检查 |
+| --- | --- |
+| `watchroom.INFO` 或 `watchroom.SEASON` | `BPI_VERIFY_WATCH_ROOM_ID` 指定已有房间。先检查房间号，再用该房间返回的季与集编号取片集。缺少房间或当前片集时跳过依赖项，不创建或加入房间 |
+| `user.UPOWER_QA_LIST` 或 `user.UPOWER_QA_DETAIL` | 可用 `BPI_VERIFY_QA_UP_MID` 指定有权访问的 UP 主。详情只读取本次列表中返回的提问编号，列表为空时跳过。不购买访问权限 |
 
 账号验证先检查当前登录与 VIP 状态。没有符合条件的内容或权限时跳过相关详情。出现 HTTP 429 立即停止，HTTP 412 或指定业务限制码首次出现后暂停，第二次停止，不自动重试。`extended --after <协议名>` 只运行该入口之后的项目，不会重建前半段的列表结果。需要单独重查某组时，先确认限制解除，再用 `--only` 指定详情名。
 

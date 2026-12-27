@@ -9,6 +9,7 @@ use tokio::{
 #[tokio::test]
 async fn transport_distinguishes_delivery_from_business_success() {
     let client = BpiClient::builder()
+        .no_proxy(true)
         .cookie("SESSDATA=synthetic")
         .build()
         .unwrap();
@@ -63,6 +64,71 @@ async fn transport_distinguishes_delivery_from_business_success() {
 }
 
 #[tokio::test]
+async fn system_proxy_and_direct_mode_use_distinct_routes() {
+    // 环境变量只传给这个测试的子进程，不修改并行测试或开发者的网络设置。
+    const CHILD: &str = "BPI_TEST_LOOPBACK_PORT";
+    if let Ok(port) = std::env::var(CHILD) {
+        let url = format!("http://127.0.0.1:{}/route", port.parse::<u16>().unwrap());
+        for builder in [BpiClient::builder(), BpiClient::builder().no_proxy(true)] {
+            let client = builder
+                .timeout(std::time::Duration::from_secs(3))
+                .build()
+                .unwrap();
+            assert_eq!(client.get(&url).send().await.unwrap().status(), 204);
+        }
+        return;
+    }
+    let server = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = server.local_addr().unwrap();
+    let run = tokio::task::spawn_blocking(move || {
+        let mut process = std::process::Command::new(std::env::current_exe().unwrap());
+        for key in [
+            "NO_PROXY",
+            "no_proxy",
+            "ALL_PROXY",
+            "all_proxy",
+            "HTTP_PROXY",
+            "REQUEST_METHOD",
+        ] {
+            process.env_remove(key);
+        }
+        process
+            .args([
+                "--exact",
+                "system_proxy_and_direct_mode_use_distinct_routes",
+            ])
+            .env(CHILD, address.port().to_string())
+            .env("http_proxy", format!("http://{address}"))
+            .output()
+            .unwrap()
+            .status
+    });
+    let serve = async {
+        use tokio::io::{AsyncBufReadExt, BufReader};
+        for path in [format!("http://{address}/route"), "/route".into()] {
+            let (mut stream, _) = server.accept().await.unwrap();
+            let mut reader = BufReader::new(&mut stream);
+            let mut request = String::new();
+            while !request.ends_with("\r\n\r\n") {
+                assert!(reader.read_line(&mut request).await.unwrap() > 0);
+                assert!(request.len() < 8192);
+            }
+            assert!(request.starts_with(&format!("GET {path} HTTP/1.1\r\n")));
+            stream
+                .write_all(b"HTTP/1.1 204 No Content\r\nConnection: close\r\n\r\n")
+                .await
+                .unwrap();
+        }
+    };
+    let (result, status) = tokio::join!(
+        tokio::time::timeout(std::time::Duration::from_secs(10), serve),
+        run
+    );
+    result.unwrap();
+    assert!(status.unwrap().success());
+}
+
+#[tokio::test]
 async fn transport_error_does_not_expose_query_or_path() {
     // 保留一个无监听端的已绑定端口，确保请求只在本机失败。
     let socket = tokio::net::TcpSocket::new_v4().unwrap();
@@ -72,6 +138,7 @@ async fn transport_error_does_not_expose_query_or_path() {
         socket.local_addr().unwrap()
     );
     let err = BpiClient::builder()
+        .no_proxy(true)
         .timeout(std::time::Duration::from_millis(500))
         .build()
         .unwrap()

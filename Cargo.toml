@@ -103,6 +103,7 @@ tracing-subscriber = { version = "0.3", features = [
   "std",
 ] }
 reqwest = { version = "0.13", default-features = false, features = [
+  "system-proxy",
   "json",
   "cookies",
   "gzip",

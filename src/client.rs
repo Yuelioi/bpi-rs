@@ -13,6 +13,8 @@ use crate::sign::wbi::WbiKeyCache;
 mod builder;
 mod domains;
 pub use builder::BpiClientBuilder;
+/// 构造 [BpiClientBuilder::proxy] 的代理规则，类型版本与 SDK 内的 HTTP 客户端一致。
+pub use reqwest::Proxy;
 
 pub(crate) const DEFAULT_USER_AGENT: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) \
     AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36";
@@ -22,6 +24,8 @@ pub(crate) const DEFAULT_ORIGIN: &str = "https://www.bilibili.com";
 /// Bilibili API 客户端。
 pub struct BpiClient {
     transport: ReqwestTransport,
+    #[cfg(feature = "creativecenter")]
+    network: builder::ProxySettings,
     #[cfg(feature = "danmaku")]
     raw_transport: ReqwestTransport,
     session: Mutex<Arc<Session>>,
@@ -45,6 +49,12 @@ impl fmt::Debug for BpiClient {
 }
 
 impl BpiClient {
+    /// 存储节点只继承出站网络选择，不共享账号、业务请求头或自定义客户端。
+    #[cfg(feature = "creativecenter")]
+    pub(crate) fn storage_client_builder(&self) -> reqwest::ClientBuilder {
+        self.network.client()
+    }
+
     /// 使用默认配置创建自有客户端。
     pub fn new() -> BpiResult<Self> {
         Self::builder().build()

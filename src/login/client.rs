@@ -121,18 +121,29 @@ impl<'a> LoginClient<'a> {
 
     /// 获取今天通过投币操作获得的经验值。
     pub async fn today_coin_exp(&self) -> BpiResult<LoginTodayCoinExp> {
-        self.client
-            .get(TODAY_COIN_EXP_ENDPOINT)
-            .send_bpi_payload("login.today_coin_exp")
+        self.progress(TODAY_COIN_EXP_ENDPOINT, "login.today_coin_exp")
             .await
     }
 
-    /// 获取当前已认证账号的每日奖励完成状态。
+    /// 查询当前账号的每日奖励完成状态，不执行签到或领取。
+    /// 登录已变化时丢弃旧回执。平台拒绝时保留原始状态码，不重发。
     pub async fn daily_reward(&self) -> BpiResult<LoginDailyReward> {
-        self.client
-            .get(DAILY_REWARD_ENDPOINT)
-            .send_bpi_payload("login.daily_reward")
+        self.progress(DAILY_REWARD_ENDPOINT, "login.daily_reward")
             .await
+    }
+
+    async fn progress<T: serde::de::DeserializeOwned>(
+        &self,
+        endpoint: &str,
+        operation: &str,
+    ) -> BpiResult<T> {
+        let session = self.client.session();
+        if !session.has_login_cookies() {
+            return Err(crate::BpiError::auth_required());
+        }
+        let reward = session.get(endpoint).send_bpi_payload(operation).await?;
+        session.ensure_current()?;
+        Ok(reward)
     }
 
     /// 获取当前已认证账号的个人资料。
@@ -372,6 +383,24 @@ mod tests {
             login.today_coin_exp_endpoint(),
             "https://api.bilibili.com/x/web-interface/coin/today/exp"
         );
+        Ok(())
+    }
+
+    #[test]
+    fn daily_reward_requires_a_signed_in_session_before_sending() -> BpiResult<()> {
+        let client = BpiClient::builder().cookie("buvid3=test").build()?;
+        // 不启动计时器和网络驱动，认证失败必须在构造请求前返回。
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        assert!(matches!(
+            runtime.block_on(client.login().daily_reward()),
+            Err(BpiError::Auth { .. })
+        ));
+        assert!(matches!(
+            runtime.block_on(client.login().today_coin_exp()),
+            Err(BpiError::Auth { .. })
+        ));
         Ok(())
     }
 

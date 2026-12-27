@@ -63,10 +63,9 @@ impl UploadPlan<'_> {
         send: impl AsyncFn(RequestBuilder) -> BpiResult<Bytes>,
     ) -> BpiResult<UploadedMaterial> {
         session.ensure_current()?;
-        let storage = Client::builder()
-            .no_proxy()
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never())
+        let storage = session
+            .client
+            .storage_client_builder()
             .connect_timeout(Duration::from_secs(15))
             .timeout(Duration::from_secs(300))
             .build()?;

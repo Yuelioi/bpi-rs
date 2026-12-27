@@ -3,7 +3,7 @@ use bpi_probe::{
     batch::probe_contracts_for_case,
     contract::ApiContract,
     model::{parse_registered_model, validate_binding},
-    run::execute_contract,
+    run::ContractSession,
 };
 use bpi_rs::ids::Bvid;
 use serde_json::json;
@@ -12,24 +12,47 @@ mod creator;
 mod current;
 mod extended;
 pub use current::Current;
-pub use extended::{extra_plan, needs};
+pub use extended::{Samples, extra_plan, needs};
 
-pub fn priority(n: &str) -> u8 {
+/// 先核对身份和每日任务，再运行分页与需要列表提供编号的详情。
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Stage {
+    Login,
+    Vip,
+    Reward,
+    Prerequisite,
+    Season,
+    Regular,
+    Detail,
+}
+
+impl Stage {
+    pub fn preflight(self) -> bool {
+        matches!(self, Self::Login | Self::Vip)
+    }
+
+    pub fn for_creator(self) -> bool {
+        self.preflight() || matches!(self, Self::Prerequisite | Self::Season)
+    }
+}
+
+pub fn stage(n: &str) -> Stage {
     match n {
-        "login.nav" => 0,
-        "login.vip_info" => 1,
+        "login.nav" => Stage::Login,
+        "login.vip_info" => Stage::Vip,
+        "login.daily_reward" => Stage::Reward,
         "creativecenter.videos.archives_list"
         | "creativecenter.season.list"
         | "message.unread_count"
         | "message.sessions"
         | "note.user_private_list"
         | "electric.remark_list"
-        | "dynamic.feed_all" => 2,
-        "creativecenter.season.info" => 3,
+        | "dynamic.feed_all" => Stage::Prerequisite,
+        "creativecenter.season.info" => Stage::Season,
         "video.collection.series_info"
         | "video.collection.series_archives"
-        | "dynamic.detail_pic" => 5,
-        _ => 4,
+        | "dynamic.detail_pic" => Stage::Detail,
+        _ => Stage::Regular,
     }
 }
 // 公开系列页。系列信息与视频列表都使用同一次列表查询返回的真实编号。
@@ -296,7 +319,7 @@ impl Scan {
     pub async fn contract(
         &mut self,
         c: &EndpointContract,
-        accounts: &RawProbeConfig,
+        session: &mut ContractSession<'_>,
         state: &mut State,
         pages: usize,
     ) -> BpiResult<()> {
@@ -322,7 +345,7 @@ impl Scan {
                 self.skip(n);
                 return Ok(());
             }
-            let res = match paced(execute_contract(&r, accounts)).await {
+            let res = match paced(session.execute(&r)).await {
                 Ok(x) => x.response,
                 Err(e) => return self.failure(n, e).await,
             };

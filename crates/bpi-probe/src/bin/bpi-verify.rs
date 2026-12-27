@@ -47,7 +47,7 @@ fn plan_at(root: &Path) -> Result<Vec<EndpointContract>, Box<dyn std::error::Err
         }
         all.push(c)
     }
-    all.sort_by_key(|c| verify::priority(&c.name));
+    all.sort_by_key(|c| verify::stage(&c.name));
     if !matches!(all.first(),Some(c) if c.name=="login.nav")
         || !matches!(all.get(1),Some(c) if c.name=="login.vip_info")
     {
@@ -130,6 +130,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         _ => return Err("筛选参数与范围不匹配".into()),
     };
     let extra = verify::extra_plan(&known, ext_filter)?;
+    let samples = verify::Samples::selected(ext_filter, |key| std::env::var_os(key))?;
     let current = verify::Current::plan(current_filter)?;
     let accounts = RawProbeConfig::load(file)?;
     let client = BpiClient::from_config(
@@ -137,26 +138,28 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
             .account("vip")?
             .ok_or_else(BpiError::auth_required)?,
     )?;
+    let mut session = bpi_probe::run::ContractSession::new(&accounts);
     let mut scan = Scan::default();
     let mut state = State::default();
     for c in &all {
         let name = c.name.as_str();
-        if !contracts.is_empty() && verify::priority(name) > 1 && !contracts.contains(name) {
+        let stage = verify::stage(name);
+        if !contracts.is_empty() && !stage.preflight() && !contracts.contains(name) {
             continue;
         }
         if scope == "extended" && !verify::needs(name, &extra) {
             continue;
         }
-        if scope == "current" && verify::priority(name) > 1 {
+        if scope == "current" && !stage.preflight() {
             continue;
         }
-        if scope == "creator" && verify::priority(name) > 3 {
+        if scope == "creator" && !stage.for_creator() {
             continue;
         }
-        if name != "login.nav" && state.mid.is_none() || verify::priority(name) > 1 && !state.vip {
+        if name != "login.nav" && state.mid.is_none() || !stage.preflight() && !state.vip {
             return Err("登录检查失败".into());
         }
-        scan.contract(c, &accounts, &mut state, pages).await?;
+        scan.contract(c, &mut session, &mut state, pages).await?;
     }
     if !state.vip {
         return Err("无效 VIP".into());
@@ -168,7 +171,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
         scan.current(&client, &current).await?;
     }
     if matches!(scope, "extended" | "all") {
-        scan.extended(&client, &state, &extra).await?;
+        scan.extended(&client, &state, &extra, samples).await?;
     }
     println!(
         "DONE ok={} failed={} skip={}",
@@ -188,6 +191,9 @@ mod tests {
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
 
         let all = plan_at(&root.join("tests/contracts")).unwrap();
+        assert_eq!(all[2].name, "login.daily_reward");
+        assert!(!verify::stage("login.daily_reward").for_creator());
+        assert!(!verify::stage("login.daily_reward").preflight());
         let known = requests(&all);
         let extra = verify::extra_plan(&known, None).unwrap();
         assert!(

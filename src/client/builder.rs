@@ -1,5 +1,28 @@
 use super::*;
 use std::time::Duration;
+
+/// 仅共享出站网络规则。原始响应和文件上传继续使用独立的连接池。
+#[derive(Default)]
+pub(super) struct ProxySettings {
+    ignore_system: bool,
+    rules: Vec<reqwest::Proxy>,
+}
+
+impl ProxySettings {
+    pub(super) fn client(&self) -> reqwest::ClientBuilder {
+        let mut builder = Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .retry(reqwest::retry::never());
+        if self.ignore_system || !self.rules.is_empty() {
+            builder = builder.no_proxy();
+        }
+        for rule in &self.rules {
+            builder = builder.proxy(rule.clone());
+        }
+        builder
+    }
+}
+
 /// 在构造前配置 [`BpiClient`]。
 pub struct BpiClientBuilder {
     timeout: Duration,
@@ -7,8 +30,7 @@ pub struct BpiClientBuilder {
     user_agent: String,
     referer: String,
     origin: String,
-    no_proxy: bool,
-    proxies: Vec<reqwest::Proxy>,
+    network: ProxySettings,
     cookie: Option<String>,
     account: Option<Account>,
     reqwest_client: Option<Client>,
@@ -19,8 +41,8 @@ impl fmt::Debug for BpiClientBuilder {
         f.debug_struct("BpiClientBuilder")
             .field("timeout", &self.timeout)
             .field("connect_timeout", &self.connect_timeout)
-            .field("no_proxy", &self.no_proxy)
-            .field("proxy_count", &self.proxies.len())
+            .field("ignore_system_proxy", &self.network.ignore_system)
+            .field("proxy_count", &self.network.rules.len())
             .field("has_cookie", &self.cookie.is_some())
             .field("has_account", &self.account.is_some())
             .field("has_custom_reqwest_client", &self.reqwest_client.is_some())
@@ -36,8 +58,7 @@ impl Default for BpiClientBuilder {
             user_agent: DEFAULT_USER_AGENT.to_string(),
             referer: DEFAULT_REFERER.to_string(),
             origin: DEFAULT_ORIGIN.to_string(),
-            no_proxy: true,
-            proxies: Vec::new(),
+            network: ProxySettings::default(),
             cookie: None,
             account: None,
             reqwest_client: None,
@@ -76,15 +97,17 @@ impl BpiClientBuilder {
         self
     }
 
-    /// 控制 reqwest 是否绕过系统代理。
+    /// 默认使用 reqwest 支持的环境变量和系统代理。传入 true 停用自动代理。
+    /// 通过 [Self::proxy] 显式设置的规则仍然有效。
     pub fn no_proxy(mut self, enabled: bool) -> Self {
-        self.no_proxy = enabled;
+        self.network.ignore_system = enabled;
         self
     }
 
-    /// 向 reqwest client builder 添加显式代理。
+    /// 添加显式代理规则。按添加顺序匹配，替代系统自动代理。
+    /// 业务请求、原始弹幕和独立的文件上传连接共享规则，不共享 Cookie。
     pub fn proxy(mut self, proxy: reqwest::Proxy) -> Self {
-        self.proxies.push(proxy);
+        self.network.rules.push(proxy);
         self
     }
 
@@ -101,7 +124,7 @@ impl BpiClientBuilder {
     }
 
     /// 使用外部配置的 reqwest 客户端。调用方负责它的代理、重定向、Cookie 与重试策略。
-    /// 原始压缩弹幕仍使用单独的连接池及本构建器的超时和代理设置。
+    /// 原始压缩弹幕和上传存储仍使用独立连接池及本构建器的代理设置。
     pub fn reqwest_client(mut self, client: Client) -> Self {
         self.reqwest_client = Some(client);
         self
@@ -122,6 +145,8 @@ impl BpiClientBuilder {
         };
         Ok(BpiClient {
             transport: ReqwestTransport::new(client),
+            #[cfg(feature = "creativecenter")]
+            network: self.network,
             #[cfg(feature = "danmaku")]
             raw_transport,
             session: Mutex::new(Arc::new(session)),
@@ -134,20 +159,14 @@ impl BpiClientBuilder {
     }
 
     fn http_client(&self, decompress: bool) -> Result<Client, BpiError> {
-        let mut builder = Client::builder()
+        let builder = self
+            .network
+            .client()
             .timeout(self.timeout)
             .connect_timeout(self.connect_timeout)
             .gzip(decompress)
             .deflate(decompress)
-            .brotli(decompress)
-            .redirect(reqwest::redirect::Policy::none())
-            .retry(reqwest::retry::never());
-        if self.no_proxy {
-            builder = builder.no_proxy();
-        }
-        for proxy in &self.proxies {
-            builder = builder.proxy(proxy.clone());
-        }
+            .brotli(decompress);
         Ok(builder.build()?)
     }
 }

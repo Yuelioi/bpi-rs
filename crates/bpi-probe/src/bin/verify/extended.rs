@@ -45,7 +45,7 @@ pub fn extra_plan(
 }
 
 pub fn needs(contract: &str, extra: &[Endpoint]) -> bool {
-    if priority(contract) <= 1 {
+    if stage(contract).preflight() {
         return true;
     }
     extra.iter().any(|ep| {
@@ -78,9 +78,48 @@ pub fn needs(contract: &str, extra: &[Endpoint]) -> bool {
     })
 }
 
+/// 仅在显式点选相应查询时读取本进程的样例。全量计划绝不意外读取私人房间。
+#[derive(Default)]
+pub struct Samples {
+    room: Option<std::num::NonZeroU64>,
+    qa_author: Option<std::num::NonZeroU64>,
+}
+
+impl Samples {
+    pub fn selected(
+        filter: Option<(&str, &str)>,
+        get: impl Fn(&str) -> Option<std::ffi::OsString>,
+    ) -> Result<Self, &'static str> {
+        let Some(("--only", spec)) = filter else {
+            return Ok(Self::default());
+        };
+        let selected = |a: &str, b: &str| spec.split(',').any(|s| s == a || s == b);
+        let read = |key| {
+            get(key)
+                .map(|raw| {
+                    raw.to_str()
+                        .filter(|s| s.bytes().all(|c| c.is_ascii_digit()))
+                        .and_then(|s| s.parse::<std::num::NonZeroU64>().ok())
+                        .ok_or("样例编号必须为非零十进制整数")
+                })
+                .transpose()
+        };
+        let mut values = Self::default();
+        if selected("watchroom.INFO", "watchroom.SEASON") {
+            values.room = read("BPI_VERIFY_WATCH_ROOM_ID")?;
+        }
+        if selected("user.UPOWER_QA_LIST", "user.UPOWER_QA_DETAIL") {
+            values.qa_author = read("BPI_VERIFY_QA_UP_MID")?;
+        }
+        Ok(values)
+    }
+}
+
 /// 临时保存前置查询返回的编号，不从历史日志或枚举范围猜测。
 #[derive(Default)]
 struct Context {
+    samples: Samples,
+    playback: Option<(u64, u64)>,
     block: Option<u64>,
     case: Option<String>,
     topic: Option<u64>,
@@ -137,9 +176,40 @@ impl Context {
                     .find(|a| a.act_id > 0 && a.lottery_id > 0)
                     .map(|a| (a.act_id, a.lottery_id));
             }
+            "watchroom.INFO" => {
+                self.playback = None;
+                let room = typed::watchroom::INFO.decode(bytes)?;
+                if self.samples.room.map(|id| id.get()) != Some(room.room_id) {
+                    return Err(BpiError::parse("一起看房间与请求不符"));
+                }
+                self.playback = room
+                    .season_id
+                    .zip(room.episode_id)
+                    .filter(|(season, episode)| *season > 0 && *episode > 0);
+            }
+            "watchroom.SEASON" => {
+                let season = typed::watchroom::SEASON.decode(bytes)?;
+                if self.playback.map(|(id, _)| id) != Some(season.season_id) {
+                    return Err(BpiError::parse("一起看片集与房间不符"));
+                }
+            }
+            "user.UPOWER_QA_DETAIL" => {
+                let detail = typed::user::UPOWER_QA_DETAIL.decode(bytes)?;
+                if Some(detail.qa_id) != self.question {
+                    return Err(BpiError::parse("充电问答与请求不符"));
+                }
+            }
             "user.UPOWER_QA_LIST" => {
-                self.question = typed::user::UPOWER_QA_LIST
-                    .decode(bytes)?
+                self.question = None;
+                let list = typed::user::UPOWER_QA_LIST.decode(bytes)?;
+                if self
+                    .samples
+                    .qa_author
+                    .is_some_and(|mid| mid.get() != list.up_info.mid)
+                {
+                    return Err(BpiError::parse("问答列表与指定 UP 主不符"));
+                }
+                self.question = list
                     .qa_list
                     .into_iter()
                     .flatten()
@@ -179,6 +249,7 @@ fn dependency(name: &str) -> Option<&str> {
         "garb.DLC_BASIC" | "garb.DLC_DETAIL" => "garb.DLC_LIST",
         "topic.INFO" | "topic.CARDS" => "topic.SEARCH",
         "user.UPOWER_QA_DETAIL" => "user.UPOWER_QA_LIST",
+        "watchroom.SEASON" => "watchroom.INFO",
         "manga.DETAIL" => "manga.HOME_RECOMMEND",
         "rank.PLAYLET_RANK_INFO" => "rank.PLAYLET_RANK_PHASE",
         _ => return None,
@@ -191,9 +262,13 @@ impl Scan {
         cli: &BpiClient,
         s: &State,
         extra: &[Endpoint],
+        samples: Samples,
     ) -> BpiResult<()> {
         let anonymous = BpiClient::new()?;
-        let mut context = Context::default();
+        let mut context = Context {
+            samples,
+            ..Context::default()
+        };
         for &ep in extra {
             let name = ep.name();
             if ep.signing() == Signing::App {
@@ -338,7 +413,11 @@ fn sample(ep: Endpoint, s: &State, ctx: &Context) -> Option<(Value, Value)> {
         "black_room.DETAIL" => q = json!({"id":ctx.block?}),
         "black_room.JURY_DETAIL" => q = json!({"case_id":ctx.case.as_deref()?}),
         "black_room.JURY_OPINION" => q = json!({"case_id":ctx.case.as_deref()?,"pn":1,"ps":5}),
-        "watchroom.INFO" | "watchroom.SEASON" => return None,
+        "watchroom.INFO" => q = json!({"room_id":ctx.samples.room?,"platform":"web"}),
+        "watchroom.SEASON" => {
+            let (season, episode) = ctx.playback?;
+            q = json!({"room_id":ctx.samples.room?,"platform":"web","season_id":season,"ep_id":episode});
+        }
         "user.UPOWER_QA_DETAIL" => {
             q = json!({"qa_id":ctx.question?,"t":chrono::Utc::now().timestamp_millis()})
         }
@@ -405,6 +484,11 @@ fn sample(ep: Endpoint, s: &State, ctx: &Context) -> Option<(Value, Value)> {
             q["need_top"] = json!(1);
         }
         "user.TOP_FOLLOWERS" | "user.UPOWER_QA_LIST" => {
+            if n == "user.UPOWER_QA_LIST"
+                && let Some(mid) = ctx.samples.qa_author
+            {
+                q["up_mid"] = json!(mid);
+            }
             q["t"] = json!(chrono::Utc::now().timestamp_millis())
         }
         "user.FOLLOWERS" => q["order"] = json!("desc"),
@@ -430,6 +514,98 @@ fn sample(ep: Endpoint, s: &State, ctx: &Context) -> Option<(Value, Value)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn room_details_only_use_a_selected_room_and_its_verified_playback() -> BpiResult<()> {
+        use api::watchroom::{INFO, SEASON};
+        let s = State {
+            mid: Some(42),
+            ..State::default()
+        };
+        let mut ctx = Context::default();
+        assert!(sample(INFO, &s, &ctx).is_none());
+        assert!(sample(SEASON, &s, &ctx).is_none());
+        let filter = Some(("--only", "watchroom.SEASON"));
+        let list = extra_plan(&BTreeSet::new(), filter).unwrap();
+        assert_eq!(list, [INFO, SEASON]);
+        for invalid in ["0", "-1", "17x", "18446744073709551616"] {
+            assert!(Samples::selected(filter, |_| Some(invalid.into())).is_err());
+        }
+        ctx.samples = Samples::selected(filter, |key| {
+            assert_eq!(key, "BPI_VERIFY_WATCH_ROOM_ID");
+            Some("7".into())
+        })
+        .unwrap();
+        assert_eq!(
+            sample(INFO, &s, &ctx).unwrap().0,
+            json!({"room_id":7,"platform":"web"})
+        );
+        assert!(sample(SEASON, &s, &ctx).is_none());
+        ctx.validate(INFO, br#"{"code":0,"data":{"room_id":7,"season_id":22}}"#)?;
+        assert!(sample(SEASON, &s, &ctx).is_none());
+        ctx.validate(
+            INFO,
+            br#"{"code":0,"data":{"room_id":7,"season_id":22,"episode_id":33}}"#,
+        )?;
+        assert_eq!(
+            sample(SEASON, &s, &ctx).unwrap().0,
+            json!({"room_id":7,"platform":"web","season_id":22,"ep_id":33})
+        );
+        ctx.validate(SEASON, br#"{"code":0,"data":{"season_id":22}}"#)?;
+        assert!(
+            ctx.validate(SEASON, br#"{"code":0,"data":{"season_id":44}}"#)
+                .is_err()
+        );
+        assert!(
+            ctx.validate(INFO, br#"{"code":0,"data":{"room_id":8}}"#)
+                .is_err()
+        );
+        assert!(sample(SEASON, &s, &ctx).is_none());
+        Ok(())
+    }
+
+    #[test]
+    fn questions_are_scoped_to_a_selected_creator_and_returned_id() -> BpiResult<()> {
+        use api::user::{UPOWER_QA_DETAIL as DETAIL, UPOWER_QA_LIST as LIST};
+        for filter in [
+            None,
+            Some(("--after", "watchroom.INFO")),
+            Some(("--only", "game.INFO")),
+        ] {
+            Samples::selected(filter, |_| panic!("unrelated samples must not be read")).unwrap();
+        }
+        let s = State {
+            mid: Some(42),
+            ..State::default()
+        };
+        let samples = Samples::selected(Some(("--only", "user.UPOWER_QA_DETAIL")), |key| {
+            assert_eq!(key, "BPI_VERIFY_QA_UP_MID");
+            Some("123".into())
+        })
+        .unwrap();
+        let mut ctx = Context {
+            samples,
+            ..Context::default()
+        };
+        assert_eq!(sample(LIST, &s, &ctx).unwrap().0["up_mid"], 123);
+        assert!(sample(DETAIL, &s, &ctx).is_none());
+        let list = |mid| {
+            serde_json::to_vec(&json!({"code":0,"data":{
+            "up_info":{"mid":mid,"nickname":"example","face":""},"identity_state":0,"up_open_state":1,
+            "up_qa_state":1,"server_time":0,"allow_private":false,"is_all":true,"qa_list":[{"qa_id":22}]
+        }})).unwrap()
+        };
+        ctx.validate(LIST, &list(123))?;
+        assert_eq!(sample(DETAIL, &s, &ctx).unwrap().0["qa_id"], 22);
+        ctx.validate(DETAIL, br#"{"code":0,"data":{"qa_id":22}}"#)?;
+        assert!(
+            ctx.validate(DETAIL, br#"{"code":0,"data":{"qa_id":23}}"#)
+                .is_err()
+        );
+        assert!(ctx.validate(LIST, &list(124)).is_err());
+        assert!(sample(DETAIL, &s, &ctx).is_none());
+        Ok(())
+    }
 
     #[test]
     fn private_previews_require_an_owned_video() {

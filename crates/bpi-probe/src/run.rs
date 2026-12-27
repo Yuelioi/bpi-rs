@@ -16,7 +16,43 @@ pub async fn execute_contract(
     accounts: &RawProbeConfig,
 ) -> BpiResult<ProbeResult> {
     let client = client_for_contract(contract, accounts)?;
-    let request = build_request(&client, contract).await?;
+    execute_with_client(&client, contract).await
+}
+
+/// 同一轮只读巡检复用连接和 SDK 的导航缓存。会话绑定一份账号配置，
+/// 不跨账号、匿名请求或解压模式复用客户端，也不保存响应。
+pub struct ContractSession<'a> {
+    accounts: &'a RawProbeConfig,
+    clients: BTreeMap<(Option<String>, bool), BpiClient>,
+}
+
+impl<'a> ContractSession<'a> {
+    pub fn new(accounts: &'a RawProbeConfig) -> Self {
+        Self {
+            accounts,
+            clients: BTreeMap::new(),
+        }
+    }
+
+    fn client(&mut self, contract: &ApiContract) -> BpiResult<&BpiClient> {
+        use std::collections::btree_map::Entry;
+        let key = (
+            checked_profile(contract)?.map(str::to_owned),
+            contract.request.response_decoding == ResponseDecoding::Disabled,
+        );
+        Ok(match self.clients.entry(key) {
+            Entry::Occupied(entry) => entry.into_mut(),
+            Entry::Vacant(entry) => entry.insert(client_for_contract(contract, self.accounts)?),
+        })
+    }
+
+    pub async fn execute(&mut self, contract: &ApiContract) -> BpiResult<ProbeResult> {
+        execute_with_client(self.client(contract)?, contract).await
+    }
+}
+
+async fn execute_with_client(client: &BpiClient, contract: &ApiContract) -> BpiResult<ProbeResult> {
+    let request = build_request(client, contract).await?;
     let captured_request = capture_request(&request)?;
     let response = request.send().await?;
     let status = response.status().as_u16();
@@ -44,6 +80,17 @@ pub async fn execute_contract(
     Ok(result)
 }
 
+fn checked_profile(contract: &ApiContract) -> BpiResult<Option<&str>> {
+    let auth = &contract.request.auth;
+    if auth.profile.is_none() && (auth.requires_cookie() || auth.requires_csrf()) {
+        return Err(BpiError::invalid_parameter(
+            "profile",
+            "authenticated contracts must name an account profile",
+        ));
+    }
+    Ok(auth.profile.as_deref())
+}
+
 fn client_for_contract(contract: &ApiContract, accounts: &RawProbeConfig) -> BpiResult<BpiClient> {
     let mut builder = BpiClient::builder();
 
@@ -54,7 +101,7 @@ fn client_for_contract(contract: &ApiContract, accounts: &RawProbeConfig) -> Bpi
         builder = builder.reqwest_client(raw_response_client()?);
     }
 
-    if let Some(profile) = contract.request.auth.profile.as_deref() {
+    if let Some(profile) = checked_profile(contract)? {
         let account = accounts.account(profile)?.ok_or_else(|| {
             BpiError::invalid_parameter(
                 "profile",
@@ -62,11 +109,6 @@ fn client_for_contract(contract: &ApiContract, accounts: &RawProbeConfig) -> Bpi
             )
         })?;
         builder = builder.account(account);
-    } else if contract.request.auth.requires_cookie() || contract.request.auth.requires_csrf() {
-        return Err(BpiError::invalid_parameter(
-            "profile",
-            "authenticated contracts must name an account profile",
-        ));
     }
 
     builder.build()
@@ -77,7 +119,8 @@ fn raw_response_client() -> BpiResult<reqwest::Client> {
         .no_gzip()
         .no_brotli()
         .no_deflate()
-        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+        .retry(reqwest::retry::never())
         .pool_max_idle_per_host(0)
         .build()
         .map_err(BpiError::from)
@@ -392,6 +435,42 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    #[test]
+    fn scan_reuses_clients_without_mixing_profiles_raw_data_or_auth_requirements() -> BpiResult<()>
+    {
+        let mut c = ApiContract::from_value(serde_json::json!({
+            "name":"test.session",
+            "request":{"method":"GET","url":"https://api.bilibili.com/x/web-interface/nav"}
+        }))?;
+        let profile = |id: &str| ProbeAccountProfile {
+            bili_jct: "csrf".into(),
+            dede_user_id: id.into(),
+            dede_user_id_ckmd5: "ck".into(),
+            sessdata: "test".into(),
+            buvid3: "buvid".into(),
+        };
+        let accounts = RawProbeConfig {
+            vip: Some(profile("42")),
+            normal: Some(profile("43")),
+        };
+        let mut session = ContractSession::new(&accounts);
+        assert!(!session.client(&c)?.has_login_cookies());
+        c.request
+            .auth
+            .requires
+            .push(crate::contract::AuthRequirement::Cookie);
+        assert!(session.client(&c).is_err());
+        for name in ["vip", "normal", "vip"] {
+            c.request.auth.profile = Some(name.into());
+            assert!(session.client(&c)?.has_login_cookies());
+        }
+        assert_eq!(session.clients.len(), 3);
+        c.request.response_decoding = ResponseDecoding::Disabled;
+        assert!(session.client(&c)?.has_login_cookies());
+        assert_eq!(session.clients.len(), 4);
+        Ok(())
     }
 
     #[tokio::test]
