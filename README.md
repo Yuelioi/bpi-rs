@@ -151,7 +151,14 @@ BPI_RUN_EXAMPLE=1 cargo run --example module_clients
 | 创作中心统计 | `article_trend()`、`play_source()` 在暂无统计时返回 `Ok(None)`。列表项的 `ArcAudit.stat` 也可能为空。 |
 | 短信登录 | `login_with_sms()` 返回 `BpiResult<()>`。手机号可传字符串。只有回执确认成功且包含完整登录信息才会替换账号。 |
 | 回执解析 | 标准 JSON 响应须明确提供 `code` 或 `errno`。业务失败时 `ApiEnvelope::from_slice()` 保留业务码并忽略失败数据。写入未确认时先回读，避免重复操作。 |
+| 播放进度、审核和分组 | 合集和用户投稿的 `playback_position` 为 `i64`，播完是 `-1`。稿件和合集的 `state`、关注和粉丝的分组 ID、课程挂件 `pid`、视频统计 `vt` 都保留负值。先判断特殊值，再换算百分比或转换类型。 |
+| 视频详情、评论和统计 | 详情中的评论 ID、关联 ID、播放量及互动计数扩为 64 位。热搜和番剧播放流的 `code` 为 `i32`，热搜请求失败可从 `BpiError::code()` 读取业务码。 |
+| 热门、每周必看、入站必刷、排行榜和分区稿件 | 列表条目统一为 `video_ranking::ranking::RankingVideoItem`。用 `item.aid`、`item.owner.mid`、`item.stat.view` 等字段读取。榜单特有字段保留在 `item.inner`，作者和统计的扩展字段在各自的 `extra` 中。 |
+| 专栏卡片和用户等级 | `ArticleCard.attributes`、`dynamic` 可缺失。可识别的卡片数据异常时会返回错误。`NextExp` 按整数或满级标记 `"--"` 读写，存过旧枚举 JSON 的调用方需更新读写逻辑。 |
+| AV 与 BV 互转 | `bvid_to_avid` 和 `avid_to_bvid` 返回 `BpiResult`。调用处加 `?` 或处理格式、长度和范围错误。 |
 | 自定义 HTTP | 默认客户端关闭自动重定向和重试，仅对 HTTPS 下的 `bilibili.com` 及其子域附带 SDK 登录 Cookie。注入自有 reqwest 客户端时，请自行配置 Cookie、代理、重定向及重试策略。 |
+
+手工构造响应结构体的调用方也要补齐新增字段，包括根评论、会员标签、课程合作者和音量、专栏发布信息、推荐统计以及稿件作者等。非法数字、非有限弹幕时间和未知杜比类型会返回解析错误。调用方应先检查回执和字段，避免将错误当成进度或余额为零。
 
 普通使用者仍只需依赖 `bpi-rs`。维护者使用的探针工具已独立为 `bpi-probe`，使用方法见[开发指南](docs/development.md)。
 

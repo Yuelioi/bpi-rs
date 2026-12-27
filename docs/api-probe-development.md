@@ -93,6 +93,8 @@ task probe_contract_audit
 task contract_test
 ```
 
+字段报告按响应分组。数字范围、缺失计数和新增边界测试的约定见[数值字段与边界验证](development.md#数值字段与边界验证)。文本业务码需单独声明 `api_code_text`，不得与 `api_code` 同时使用。`code` 和 `errno` 都存在时须一致。二进制回执使用 `probe_binary_body` 和对应的解码模型。
+
 4. 对比结果
    - Rust 当前请求参数是否和 Probe 捕获请求一致。
    - 匿名、普通、VIP 的响应结构是否不同。

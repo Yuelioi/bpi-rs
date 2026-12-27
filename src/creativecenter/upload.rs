@@ -124,12 +124,13 @@ impl CreativeCenterClient<'_> {
         }
         check_size(metadata.len())?;
         let file = tokio::fs::File::open(path).await.map_err(io_error)?;
-        let mut bytes = Vec::with_capacity(metadata.len() as usize);
+        let length = usize::try_from(metadata.len()).map_err(|_| invalid_cover())?;
+        let mut bytes = Vec::with_capacity(length);
         file.take(MAX_COVER as u64 + 1)
             .read_to_end(&mut bytes)
             .await
             .map_err(io_error)?;
-        if bytes.len() as u64 != metadata.len() {
+        if bytes.len() != length {
             return Err(BpiError::invalid_parameter(
                 "cover",
                 "读取期间文件大小改变，已停止上传",

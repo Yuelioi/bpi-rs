@@ -131,25 +131,58 @@ fn run_fields(mut args: impl Iterator<Item = String>) -> Result<(), BpiError> {
     if !write_line(&mut output, &format!("files\t{}", report.files))? {
         return Ok(());
     }
-    if !write_line(&mut output, "count\tkinds\tpath")? {
+    if !write_line(
+        &mut output,
+        "endpoint\tmodel\tpath\tcount\tmissing\tnull\tnegative\tzero\tpositive\tmin\tmax\tnumeric_strings\tkinds",
+    )? {
         return Ok(());
     }
-    for field in report.fields {
-        let kinds = field
-            .value_kinds
-            .iter()
-            .map(|kind| format!("{kind:?}").to_ascii_lowercase())
-            .collect::<Vec<_>>()
-            .join(",");
-        if !write_line(
-            &mut output,
-            &format!("{}\t{}\t{}", field.count, kinds, field.path),
-        )? {
-            return Ok(());
+    for group in report.groups {
+        let model = group.model.as_deref().unwrap_or("-");
+        for (path, field) in group.fields {
+            // 数字 ID 或私有回执仅显示所需的整数范围，不打印实际值。
+            let show = group.public && matches!(path.as_str(), "$.code" | "$.errno");
+            let kinds = field
+                .value_kinds
+                .iter()
+                .map(|kind| format!("{kind:?}").to_ascii_lowercase())
+                .collect::<Vec<_>>()
+                .join(",");
+            if !write_line(
+                &mut output,
+                &format!(
+                    "{}\t{model}\t{path}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{kinds}",
+                    group.endpoint,
+                    field.count,
+                    field.missing,
+                    field.nulls,
+                    field.negative,
+                    field.zero,
+                    field.positive,
+                    field_bound(field.min, show),
+                    field_bound(field.max, show),
+                    field.numeric_strings
+                ),
+            )? {
+                return Ok(());
+            }
         }
     }
-
     Ok(())
+}
+
+fn field_bound(value: Option<i128>, show: bool) -> String {
+    match value {
+        None => "-".into(),
+        Some(n) if show => n.to_string(),
+        Some(n) if n < i128::from(i32::MIN) => "i64-".into(),
+        Some(n) if n < 0 => "i32-".into(),
+        Some(0) => "0".into(),
+        Some(n) if i32::try_from(n).is_ok() => "i32+".into(),
+        Some(n) if u32::try_from(n).is_ok() => "u32+".into(),
+        Some(n) if i64::try_from(n).is_ok() => "i64+".into(),
+        Some(_) => "u64+".into(),
+    }
 }
 
 fn run_sanitize_audit(mut args: impl Iterator<Item = String>) -> Result<(), BpiError> {

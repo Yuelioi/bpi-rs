@@ -33,11 +33,29 @@ pub fn promote_probe_output_with_contract_root(
         serde_json::from_slice(&bytes).map_err(|_| BpiError::parse("无法解析探针输出"))?;
 
     let body = for_output(&result, risk)?.response.body;
-    let api_code = body
-        .get("code")
-        .or_else(|| body.get("errno"))
-        .and_then(serde_json::Value::as_i64)
-        .map(|value| value as i32);
+    let contract_bytes =
+        fs::read(&target.contract_path).map_err(|_| BpiError::parse("无法读取目标契约"))?;
+    let contract = crate::endpoint_contract::EndpointContract::from_slice(&contract_bytes)?;
+    let case = contract
+        .cases
+        .iter()
+        .find(|case| case.name == target.case_name)
+        .ok_or_else(|| BpiError::invalid_parameter("case", "目标契约中没有对应样本"))?;
+    let binary = case.response.fixture_kind.as_deref() == Some("probe_binary_body");
+    let api_code = if binary {
+        let probe = crate::batch::probe_contract_for_case(&contract, case)?;
+        crate::contract::validate_code(&body, &probe.expect)?;
+        crate::model::parse_registered_response_model(
+            case.response
+                .rust_model
+                .as_deref()
+                .ok_or(BpiError::MissingData)?,
+            &body,
+        )?;
+        case.response.api_code
+    } else {
+        promotion_code(&body, case.response.api_code_text.as_deref())?
+    };
     let fixture_name = fixture_name(&target.case_name, api_code);
     let fixture_path = target
         .contract_path
@@ -62,6 +80,7 @@ pub fn promote_probe_output_with_contract_root(
         &target.case_name,
         result.response.status,
         api_code,
+        binary,
         &format!("responses/{fixture_name}"),
     )?;
 
@@ -137,6 +156,23 @@ impl PromoteTarget {
     }
 }
 
+// 在创建样本前校验数值，避免截断后把失败写成成功。
+fn promotion_code(body: &serde_json::Value, expected_text: Option<&str>) -> BpiResult<Option<i32>> {
+    let value = crate::contract::business_code(body)?;
+    if let Some(text) = value.as_str() {
+        // 不能把服务端任意字符串直接写入契约。
+        if Some(text) != expected_text {
+            return Err(BpiError::unsupported_response(
+                "请先在契约中声明相符的文本业务码",
+            ));
+        }
+        return Ok(None);
+    }
+    i32::deserialize(value)
+        .map(Some)
+        .map_err(|_| BpiError::parse("业务码超出 i32 范围"))
+}
+
 fn fixture_name(case_name: &str, api_code: Option<i32>) -> String {
     match api_code {
         Some(0) => format!("{case_name}.success.json"),
@@ -161,6 +197,7 @@ fn update_contract_case(
     case_name: &str,
     http_status: u16,
     api_code: Option<i32>,
+    binary: bool,
     fixture: &str,
 ) -> BpiResult<()> {
     let bytes = fs::read(path)
@@ -184,13 +221,16 @@ fn update_contract_case(
 
     response.insert("http_status".to_string(), http_status.into());
     if let Some(api_code) = api_code {
+        response.remove("api_code_text");
         response.insert("api_code".to_string(), api_code.into());
         if api_code != 0 {
             response.insert("error".to_string(), error_slug(api_code).into());
         }
     }
     response.insert("fixture".to_string(), fixture.into());
-    response.insert("fixture_kind".to_string(), "sanitized_probe_body".into());
+    if !binary {
+        response.insert("fixture_kind".to_string(), "sanitized_probe_body".into());
+    }
     if api_code == Some(0) {
         response.remove("error");
     }
@@ -207,6 +247,27 @@ fn update_contract_case(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn promotion_rejects_values_that_would_wrap_to_success() -> BpiResult<()> {
+        use serde_json::json;
+        for n in [
+            json!(1_u64 << 32),
+            json!(u64::MAX),
+            json!(i64::MIN),
+            json!(0.5),
+            json!(null),
+        ] {
+            assert!(promotion_code(&json!({"code":n}), None).is_err());
+        }
+        assert!(promotion_code(&json!({"code":0,"errno":-101}), None).is_err());
+        assert!(promotion_code(&json!({"code":0,"errno":u64::MAX}), None).is_err());
+        assert!(promotion_code(&json!({"code":"0"}), None).is_err());
+        assert_eq!(promotion_code(&json!({"errno":-101}), None)?, Some(-101));
+        assert_eq!(promotion_code(&json!({"code":"text"}), Some("text"))?, None);
+        assert_eq!(promotion_code(&json!({"code":0}), None)?, Some(0));
+        Ok(())
+    }
 
     #[test]
     fn promote_writes_sanitized_fixture_and_updates_contract() -> Result<(), BpiError> {

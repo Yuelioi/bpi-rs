@@ -13,7 +13,7 @@
 | HTTP | `src/transport/reqwest.rs` 检查 HTTP 状态并通过统一的错误转换去掉请求地址 |
 | 业务回执 | `src/protocol.rs` 先校验业务码，再解析成功模型。非标准协议由各自模块明确处理 |
 | 模型与脱敏 | `crates/bpi-probe/src/model/registry.rs`、`crates/bpi-probe/src/sanitize.rs` |
-| 自动化验证 | `crates/bpi-probe/tests/contract_runner.rs`、`tests/transport_offline.rs`、`scripts/check-features.py` |
+| 自动化验证 | `crates/bpi-probe/tests/contract_runner.rs`、`crates/bpi-probe/tests/numeric_boundaries.rs`、`tests/transport_offline.rs`、`scripts/check-features.py` |
 
 业务模块优先调用 `send_bpi_payload`。仅当接口确实允许空数据时使用 `send_bpi_optional_payload`。客户端已设置默认头，业务层不应重复添加。多步写入保存 `client.session()` 的结果，复用它读取账号、CSRF 和构造请求，写入前调用 `ensure_current()`。不要跨网络等待持有锁。上传存储连接必须与业务连接隔离。
 
@@ -41,6 +41,24 @@ task probe_contract_audit
 task probe_sanitize_audit
 task check_feature_matrix
 ```
+
+## 数值字段与边界验证
+
+字段类型按业务语义决定。观测范围只说明样本中出现过哪些数，脱敏后的 ID 和只出现过零的字段尤其不能用来推断位宽。
+
+| 字段语义 | 建模与验证 |
+| --- | --- |
+| 非零数字 ID | 显式使用 `Aid`、`Mid`、`Cid` 等类型时测试 0、负数、超过 32 位的正数和 `u64::MAX`。原始响应中可能表示匿名或未关联的 0 须保留。 |
+| 有负值约定的进度、状态、统计 | 根据接口约定保留有符号值，测试正常值、零和对应特殊值。合集审核中可为 `-6`，已播完进度为 `-1`。 |
+| 空值与缺失 | 只有协议允许时才用 `Option<T>`，分别测试缺失、显式 `null` 和正常值。数值解析失败不能变成 0 或 `None`。 |
+| 整数字符串、特殊标记 | 在字段层限定已证实的表示形式。数值、字符串和小数分开验证。保留满级 `"--"` 和无杜比轨道 `"NONE"` 各自的含义。 |
+| 位宽及符号转换 | 使用 `TryFrom` 和有检查的运算。SDK、探针、示例及测试均通过 Clippy 检查可能的截断、回绕和符号丢失。 |
+
+执行 `task probe_fields` 按接口、响应模型和路径查看统计。也可用 `cargo run --locked -p bpi-probe -- fields tests/contracts/video/collection-read` 限定目录。目录模式只遍历契约引用的响应，按契约、模型及样本文件去重。指定单个响应 JSON 文件可单独检查。相同数组下标归并为 `[]`，卡片和数字键按类别归并。缺失次数只统计父对象确实出现且未提供该键的次数。空数组不会虚构元素，缺失的父对象也不计入子字段的缺失次数。
+
+`negative`、`zero`、`positive` 和 `min`、`max` 仅针对整数。小数和十进制整数字符串单列。精确整数范围仅在内存中统计，命令行除公开业务码外以区间表示。例如 `i64+` 表示超过 `u32::MAX`、仍能用 `i64` 表示的正数，`u64+` 表示超过 `i64::MAX`。不要将原始响应、私有字段值或运行日志写进仓库。
+
+执行 `task contract_test` 时，先用注册的 SDK 解码器验证原始脱敏样本，再在内存副本逐字段注入合成边界。对已选数值字段还会注入空对象，整数另测非法小数，有负数约定的字段再测无符号上限，防止漏建模、宽泛的 JSON 字段或未知分支使校验误通过。测试由工作区 CI 自动运行。新增带特殊语义的字段时，在 `crates/bpi-probe/tests/numeric_boundaries.rs` 的 `boundaries` 中按模型和路径添加规则，关键字段还要检查样本确实命中。空列表或无样本的分支由模块单测补齐，断言解码后的具体取值。
 
 ## API 索引
 

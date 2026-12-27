@@ -272,7 +272,8 @@ fn allowed_fixture_kind(kind: &str) -> bool {
     )
 }
 
-fn contract_files(root: &Path) -> BpiResult<Vec<PathBuf>> {
+/// 仅返回指定目录下的 contract.json，按路径稳定排序。
+pub fn contract_files(root: &Path) -> BpiResult<Vec<PathBuf>> {
     let mut files = Vec::new();
     collect_contract_files(root, &mut files)?;
     files.sort();

@@ -262,7 +262,7 @@ mod tests {
                     assert!(err.requires_login());
                 } else {
                     let payload = envelope.into_payload()?;
-                    assert!(payload.count as usize >= payload.list.len());
+                    assert!(usize::try_from(payload.count).unwrap() >= payload.list.len());
                 }
             }
         }

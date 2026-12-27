@@ -25,6 +25,7 @@ pub struct ArchiveStat {
 /// 稿件基本信息
 #[derive(Debug, Serialize, Clone, Deserialize)]
 pub struct Archive {
+    pub mid: i64,
     pub aid: i64,
     pub bvid: String,
     pub title: String,
@@ -275,7 +276,7 @@ mod tests {
         if let Some(body) = local_probe_body("archive-videos", "vip") {
             let payload =
                 serde_json::from_value::<ApiEnvelope<ArchiveVideosData>>(body)?.into_payload()?;
-            assert_eq!(payload.archive.aid, TEST_AID as i64);
+            assert_eq!(payload.archive.aid, i64::try_from(TEST_AID).unwrap());
         }
         Ok(())
     }

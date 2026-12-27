@@ -134,11 +134,7 @@ impl<'a> SearchClient<'a> {
             .get(HOTWORDS_ENDPOINT)
             .send_request("search.hotwords")
             .await?;
-        let response: HotWordDataResponse = crate::protocol::decode(&bytes)?;
-        if response.code != 0 {
-            return Err(crate::BpiError::unsupported_response("热搜词请求失败"));
-        }
-        Ok(response)
+        HotWordDataResponse::from_slice(&bytes)
     }
 
     async fn typed_search<T>(

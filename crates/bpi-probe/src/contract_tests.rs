@@ -353,3 +353,29 @@ fn probe_result_redacts_sensitive_request_body_fields() -> Result<(), BpiError> 
     assert_eq!(body["nested"]["bili_jct"], "<redacted>");
     Ok(())
 }
+
+#[test]
+fn numeric_text_and_binary_statuses_stay_distinct() -> BpiResult<()> {
+    use serde_json::json;
+    let expected = json!({"api_code":-101});
+    validate_code(&json!({"errno":-101}), &expected)?;
+    validate_code(&json!({"code":-101,"errno":-101}), &expected)?;
+    validate_code(
+        &json!({"code":"unauthenticated"}),
+        &json!({"api_code_text":"unauthenticated"}),
+    )?;
+    let binary = json!({"kind":"binary"});
+    validate_code(&binary, &json!({"binary":true}))?;
+    for body in [
+        binary,
+        json!({}),
+        json!({"code":-101,"errno":0}),
+        json!({"code":"-101"}),
+        json!({"code":u64::MAX}),
+        json!({"code":"private-marker"}),
+    ] {
+        let err = validate_code(&body, &expected).unwrap_err();
+        assert!(!format!("{err:?}").contains("private-marker"));
+    }
+    Ok(())
+}

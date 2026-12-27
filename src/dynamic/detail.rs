@@ -31,10 +31,10 @@ where
 {
     match serde_json::Value::deserialize(deserializer)? {
         serde_json::Value::String(value) => Ok(value),
-        serde_json::Value::Number(value) => Ok(value.to_string()),
+        serde_json::Value::Number(value) if value.is_u64() => Ok(value.to_string()),
         serde_json::Value::Null => Ok(String::new()),
         _ => Err(de::Error::custom(
-            "dynamic id must be a string, number, or null",
+            "dynamic id must be a string, unsigned integer, or null",
         )),
     }
 }
@@ -257,6 +257,22 @@ mod tests {
         .expect("legacy numeric dynamic id should normalize to text");
 
         assert_eq!(item.id_str, "188029375348892");
+    }
+
+    #[test]
+    fn dynamic_detail_id_does_not_round_or_wrap_numbers() {
+        for id in ["1.25", "-1", "18446744073709551616"] {
+            let item =
+                dynamic_item_json(serde_json::from_str(id).unwrap(), serde_json::Value::Null);
+            assert!(serde_json::from_value::<DynamicDetailItem>(item).is_err());
+        }
+        let item = dynamic_item_json(serde_json::json!(u64::MAX), serde_json::Value::Null);
+        assert_eq!(
+            serde_json::from_value::<DynamicDetailItem>(item)
+                .unwrap()
+                .id_str,
+            u64::MAX.to_string()
+        );
     }
 
     #[test]

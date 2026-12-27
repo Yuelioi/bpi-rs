@@ -22,6 +22,7 @@ pub fn parse_registered_model(model: &str, bytes: &[u8]) -> BpiResult<bool> {
             source.line(),
             source.column()
         )),
+        BpiError::ResponseDecode { .. } => BpiError::parse(format!("契约响应与 {model} 不匹配")),
         BpiError::Api { code, .. } => BpiError::from_code(code),
         other => other,
     })?;
@@ -40,11 +41,7 @@ fn optional<T: DeserializeOwned>(bytes: &[u8]) -> BpiResult<()> {
 
 // 热搜词的 list 在根节点，直接用 SDK 返回结构解析。
 fn hotwords(bytes: &[u8]) -> BpiResult<()> {
-    let response: HotWordDataResponse = serde_json::from_slice(bytes)?;
-    if response.code != 0 {
-        return Err(BpiError::unsupported_response("热搜词请求失败"));
-    }
-    Ok(())
+    HotWordDataResponse::from_slice(bytes).map(|_| ())
 }
 
 #[cfg(test)]

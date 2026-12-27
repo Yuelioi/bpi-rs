@@ -153,6 +153,12 @@ impl EndpointContract {
 
     fn validate_response_errors(&self) -> BpiResult<()> {
         for case in &self.cases {
+            if case.response.api_code.is_some() && case.response.api_code_text.is_some() {
+                return Err(BpiError::invalid_parameter(
+                    "api_code",
+                    "业务码只可声明一种类型",
+                ));
+            }
             case.response.validate_error_label()?;
         }
         Ok(())

@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 /// 使用 DASH/HLS 地址前应检查 `is_drm`；成功解码不代表媒体未加密。
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourseVideoStreamData {
+    pub volume: Option<CourseVolume>,
     #[serde(flatten)]
     pub base: crate::models::VideoStreamData,
 

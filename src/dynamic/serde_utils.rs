@@ -30,6 +30,20 @@ mod tests {
     }
 
     #[test]
+    fn mixed_id_encoding_is_strict_about_range_and_shape() {
+        for value in [
+            serde_json::json!(u64::MAX),
+            serde_json::json!(u64::MAX.to_string()),
+        ] {
+            let id = serde_json::from_value::<Fixture>(serde_json::json!({"value":value})).unwrap();
+            assert_eq!(id.value, u64::MAX);
+        }
+        for value in ["-1", r#""-1""#, "null", "0.5", r#""18446744073709551616""#] {
+            assert!(serde_json::from_str::<Fixture>(&format!(r#"{{"value":{value}}}"#)).is_err());
+        }
+    }
+
+    #[test]
     fn deserializes_number() {
         let fixture: Fixture = serde_json::from_str(r#"{ "value": 42 }"#).unwrap();
 

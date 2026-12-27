@@ -291,7 +291,7 @@ mod tests {
                 } else {
                     let payload = envelope.into_payload()?;
                     assert!(payload.cursor.ps > 0);
-                    assert!(payload.cursor.ps as usize >= payload.list.len());
+                    assert!(usize::try_from(payload.cursor.ps).unwrap() >= payload.list.len());
                 }
             }
 

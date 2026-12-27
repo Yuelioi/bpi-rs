@@ -83,7 +83,7 @@ tasks:
   contract_test:
     desc: Run the unified offline contract runner.
     cmds:
-      - cargo test -p bpi-probe --locked --test contract_runner -- --nocapture
+      - cargo test -p bpi-probe --locked --test contract_runner --test numeric_boundaries -- --nocapture
 
   check_feature_matrix:
     desc: Check that no-default and single-feature library builds stay healthy.

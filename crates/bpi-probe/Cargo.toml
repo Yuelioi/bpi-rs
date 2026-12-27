@@ -5,6 +5,9 @@ edition = "2024"
 rust-version = "1.88"
 publish = false
 
+[lints]
+workspace = true
+
 [dependencies]
 bpi-rs = { path = "../..", features = ["full"] }
 base64 = "0.23"

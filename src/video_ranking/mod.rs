@@ -209,6 +209,31 @@ mod tests {
     }
 
     #[test]
+    fn ranking_preserves_extra_fields_and_checks_numbers() -> BpiResult<()> {
+        let bytes = fixture("ranking-list", "anonymous", "success")?;
+        let mut body: serde_json::Value = serde_json::from_slice(&bytes)?;
+        let item = &mut body["data"]["list"][0];
+        item["owner"]["mid"] = serde_json::json!(u64::MAX);
+        item["stat"]["vt"] = serde_json::json!(-1);
+        item["extra_metric"] = serde_json::json!({"flag":true});
+        let video: ranking::RankingVideoItem = serde_json::from_value(item.clone())?;
+        assert_eq!((video.owner.mid, video.stat.vt), (u64::MAX, -1));
+        // 不把额外字段或未知数据写进断言失败输出。
+        assert!(serde_json::to_value(video)? == *item);
+        for invalid in [
+            serde_json::json!(-1),
+            serde_json::json!(null),
+            serde_json::json!("123"),
+        ] {
+            item["owner"]["mid"] = invalid;
+            assert!(serde_json::from_value::<ranking::RankingVideoItem>(item.clone()).is_err());
+        }
+        item["owner"].as_object_mut().unwrap().remove("mid");
+        assert!(serde_json::from_value::<ranking::RankingVideoItem>(item.clone()).is_err());
+        Ok(())
+    }
+
+    #[test]
     fn video_ranking_read_response_fixtures_parse_declared_models() -> BpiResult<()> {
         for profile in PROFILES {
             let popular = ApiEnvelope::<PopularListData>::from_slice(&fixture(

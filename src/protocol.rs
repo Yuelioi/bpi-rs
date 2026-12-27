@@ -5,7 +5,7 @@ use crate::{ApiEnvelope, BpiError, BpiResult};
 use bytes::Bytes;
 use serde::de::{DeserializeOwned, IgnoredAny};
 
-#[cfg(any(feature = "search", feature = "creativecenter"))]
+#[cfg(feature = "creativecenter")]
 pub(crate) fn decode<T: DeserializeOwned>(body: &Bytes) -> BpiResult<T> {
     serde_json::from_slice(body).map_err(|err| BpiError::response_decode(err, body.clone()))
 }

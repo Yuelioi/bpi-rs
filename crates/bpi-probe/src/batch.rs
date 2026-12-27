@@ -215,31 +215,40 @@ pub fn probe_contracts_for_case(
     pages: usize,
 ) -> BpiResult<Vec<BatchProbeCase>> {
     let base_request = request_value_for_case(contract, case)?;
-    let page_state = pagination_state(&base_request);
-    let page_values = page_state
-        .map(|state| {
-            (0..pages)
-                .map(|offset| state.start + offset as i64)
-                .collect::<Vec<_>>()
-        })
-        .unwrap_or_else(|| vec![-1]);
+    let Some(value) = find_page_value(&base_request) else {
+        return Ok(vec![BatchProbeCase {
+            contract: api_contract_for_request(contract, case, base_request)?,
+            page: None,
+        }]);
+    };
+    let range = page_range(value, pages)?;
+    let mut requests = Vec::new();
+    requests
+        .try_reserve_exact(pages)
+        .map_err(|_| BpiError::invalid_parameter("pages", "页数过大"))?;
+    for page in range {
+        let mut request = base_request.clone();
+        replace_page_value(&mut request, page);
+        requests.push(BatchProbeCase {
+            contract: api_contract_for_request(contract, case, request)?,
+            page: Some(page),
+        });
+    }
+    Ok(requests)
+}
 
-    page_values
-        .into_iter()
-        .map(|page| {
-            let mut request = base_request.clone();
-            let page = if page >= 0 {
-                apply_page_value(&mut request, page);
-                Some(page)
-            } else {
-                None
-            };
-            Ok(BatchProbeCase {
-                contract: api_contract_for_request(contract, case, request)?,
-                page,
-            })
-        })
-        .collect()
+fn page_range(value: &serde_json::Value, pages: usize) -> BpiResult<std::ops::RangeInclusive<i64>> {
+    let start = value
+        .as_i64()
+        .or_else(|| value.as_str()?.parse().ok())
+        .filter(|&page| page >= 0)
+        .ok_or_else(|| BpiError::invalid_parameter("page", "页码必须是非负整数"))?;
+    let end = pages
+        .checked_sub(1)
+        .and_then(|offset| i64::try_from(offset).ok())
+        .and_then(|offset| start.checked_add(offset))
+        .ok_or_else(|| BpiError::invalid_parameter("pages", "页数无效或末页超出范围"))?;
+    Ok(start..=end)
 }
 
 pub fn probe_contract_for_case(
@@ -260,7 +269,9 @@ async fn run_history_cursor_case(
     let mut probe_contract = probe_contract_for_case(contract, case)?;
     let mut last_cursor = None;
 
-    for page_index in 1..=config.pages {
+    let page_count = i64::try_from(config.pages)
+        .map_err(|_| BpiError::invalid_parameter("pages", "页数过大"))?;
+    for page_index in 1..=page_count {
         summary.attempted += 1;
         let result = execute_contract(&probe_contract, accounts).await?;
         validate_case_model(case, &result)?;
@@ -268,15 +279,15 @@ async fn run_history_cursor_case(
             &config.output_root,
             contract,
             case,
-            Some(page_index as i64),
+            Some(page_index),
             &result,
         )?;
         summary.written += 1;
 
-        let Some(cursor) = history_cursor_from_body(&result.response.body) else {
+        let Some(cursor) = history_cursor_from_body(&result.response.body)? else {
             break;
         };
-        if cursor.max <= 0 || last_cursor.as_ref() == Some(&cursor) {
+        if cursor.max == 0 || last_cursor.as_ref() == Some(&cursor) {
             break;
         }
 
@@ -330,7 +341,20 @@ fn api_contract_for_request(
     request: serde_json::Value,
 ) -> BpiResult<ApiContract> {
     let mut expect = serde_json::Map::new();
-    if let Some(api_code) = case.response.api_code {
+    if case.response.fixture_kind.as_deref() == Some("probe_binary_body") {
+        if case.response.rust_model.is_none()
+            || case.response.api_code.is_some_and(|c| c != 0)
+            || case.response.api_code_text.is_some()
+        {
+            return Err(BpiError::invalid_parameter(
+                "fixture_kind",
+                "二进制回执需声明模型且不能预期业务错误",
+            ));
+        }
+        expect.insert("binary".to_owned(), true.into());
+    } else if let Some(api_code_text) = &case.response.api_code_text {
+        expect.insert("api_code_text".to_owned(), api_code_text.clone().into());
+    } else if let Some(api_code) = case.response.api_code {
         expect.insert("api_code".to_string(), api_code.into());
     }
 
@@ -339,21 +363,6 @@ fn api_contract_for_request(
         "request": request,
         "expect": expect
     }))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct PaginationState {
-    start: i64,
-}
-
-fn pagination_state(request: &serde_json::Value) -> Option<PaginationState> {
-    find_page_value(request)
-        .and_then(page_value_as_i64)
-        .map(|start| PaginationState { start })
-}
-
-fn apply_page_value(request: &mut serde_json::Value, page: i64) {
-    replace_page_value(request, page);
 }
 
 fn find_page_value(value: &serde_json::Value) -> Option<&serde_json::Value> {
@@ -394,16 +403,10 @@ fn replace_page_value_in_object(value: &mut serde_json::Value, page: i64) -> boo
     false
 }
 
-fn page_value_as_i64(value: &serde_json::Value) -> Option<i64> {
-    value
-        .as_i64()
-        .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
-}
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct HistoryCursorPage {
-    max: i64,
-    view_at: i64,
+    max: u64,
+    view_at: u64,
     business: Option<String>,
 }
 
@@ -413,13 +416,22 @@ fn is_history_cursor_contract(contract: &EndpointContract) -> bool {
             && contract.endpoint.as_deref() == Some("history-list"))
 }
 
-fn history_cursor_from_body(body: &serde_json::Value) -> Option<HistoryCursorPage> {
-    let cursor = body.pointer("/data/cursor")?;
-    Some(HistoryCursorPage {
-        max: value_as_i64(cursor.get("max")?)?,
-        view_at: value_as_i64(cursor.get("view_at")?)?,
+fn history_cursor_from_body(body: &serde_json::Value) -> BpiResult<Option<HistoryCursorPage>> {
+    let Some(cursor) = body.pointer("/data/cursor").filter(|v| !v.is_null()) else {
+        return Ok(None);
+    };
+    let number = |key: &str| {
+        let value = &cursor[key];
+        value
+            .as_u64()
+            .or_else(|| value.as_str()?.parse::<u64>().ok())
+            .ok_or_else(|| BpiError::parse(format!("历史记录游标 {key} 无效")))
+    };
+    Ok(Some(HistoryCursorPage {
+        max: number("max")?,
+        view_at: number("view_at")?,
         business: cursor.get("business").and_then(value_as_string),
-    })
+    }))
 }
 
 fn apply_history_cursor(contract: &mut ApiContract, cursor: &HistoryCursorPage) {
@@ -437,12 +449,6 @@ fn apply_history_cursor(contract: &mut ApiContract, cursor: &HistoryCursorPage) 
             .query
             .insert("business".to_string(), business.clone());
     }
-}
-
-fn value_as_i64(value: &serde_json::Value) -> Option<i64> {
-    value
-        .as_i64()
-        .or_else(|| value.as_str().and_then(|value| value.parse().ok()))
 }
 
 fn value_as_string(value: &serde_json::Value) -> Option<String> {
@@ -731,6 +737,37 @@ mod tests {
     }
 
     #[test]
+    fn page_range_rejects_narrowing_and_overflow() -> BpiResult<()> {
+        use serde_json::json;
+        assert_eq!(page_range(&json!(i64::MAX), 1)?, i64::MAX..=i64::MAX);
+        assert!(page_range(&json!(i64::MAX), 2).is_err());
+        assert!(page_range(&json!(0), 0).is_err());
+        for value in [json!(-1), json!(u64::MAX), json!("abc"), json!(1.5)] {
+            assert!(page_range(&value, 1).is_err());
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn history_cursor_preserves_large_ids_and_rejects_invalid_values() -> BpiResult<()> {
+        use serde_json::json;
+        let body = |max| json!({"data":{"cursor":{"max":max,"view_at":1}}});
+        for max in [json!(u64::MAX), json!(u64::MAX.to_string())] {
+            assert_eq!(history_cursor_from_body(&body(max))?.unwrap().max, u64::MAX);
+        }
+        for max in [
+            json!(-1),
+            json!("18446744073709551616"),
+            json!(null),
+            json!(0.25),
+        ] {
+            assert!(history_cursor_from_body(&body(max)).is_err());
+        }
+        assert!(history_cursor_from_body(&json!({"data":null}))?.is_none());
+        Ok(())
+    }
+
+    #[test]
     fn parse_page_count_rejects_zero() {
         let err = parse_page_count("0").unwrap_err();
 
@@ -754,7 +791,7 @@ mod tests {
             }
         });
 
-        let cursor = history_cursor_from_body(&body).unwrap();
+        let cursor = history_cursor_from_body(&body).unwrap().unwrap();
 
         assert_eq!(cursor.max, 42);
         assert_eq!(cursor.view_at, 1234567890);

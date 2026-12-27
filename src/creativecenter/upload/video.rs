@@ -9,7 +9,7 @@ use crate::ids::Cid;
 use crate::{BpiError, BpiResult};
 
 const PREUPLOAD: &str = "https://member.bilibili.com/preupload";
-const MAX_CHUNK: usize = 64 * 1024 * 1024;
+const MAX_CHUNK: u64 = 64 * 1024 * 1024;
 const MAX_PARTS: u64 = 100_000;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -56,7 +56,7 @@ pub struct UploadProgress {
 
 #[derive(Deserialize)]
 struct Bucket {
-    chunk_size: usize,
+    chunk_size: u64,
     auth: String,
     endpoint: String,
     biz_id: u64,
@@ -113,7 +113,7 @@ struct Range<'a> {
 struct Target {
     url: Url,
     auth: HeaderValue,
-    chunk_size: usize,
+    chunk_size: u64,
     material: UploadedMaterial,
 }
 
@@ -199,7 +199,7 @@ impl Target {
         mut progress: impl FnMut(UploadProgress),
         mut send: impl AsyncFnMut(reqwest::RequestBuilder) -> BpiResult<bytes::Bytes>,
     ) -> BpiResult<UploadedMaterial> {
-        let chunks = total.div_ceil(self.chunk_size as u64);
+        let chunks = total.div_ceil(self.chunk_size);
         if !(1..=MAX_PARTS).contains(&chunks) {
             return Err(BpiError::unsupported_response("上传分片数量超出允许范围"));
         }
@@ -221,11 +221,13 @@ impl Target {
         if upload_id.trim().is_empty() {
             return Err(BpiError::MissingData);
         }
-        let mut parts = Vec::with_capacity(chunks as usize);
+        let mut parts = Vec::new();
         for chunk in 0..chunks {
-            let start = chunk * self.chunk_size as u64;
-            let size = (total - start).min(self.chunk_size as u64) as usize;
-            let end = start + size as u64;
+            let start = chunk * self.chunk_size;
+            let length = (total - start).min(self.chunk_size);
+            let end = start + length;
+            let size = usize::try_from(length)
+                .map_err(|_| BpiError::unsupported_response("分片长度超出本机可用范围"))?;
             let mut data = vec![0; size];
             reader.read_exact(&mut data).await.map_err(file_error)?;
             let range = Range {

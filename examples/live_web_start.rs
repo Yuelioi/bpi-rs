@@ -15,9 +15,9 @@
 #[path = "common/account.rs"]
 mod account;
 
-use bpi_rs::BpiResult;
+use bpi_rs::{BpiError, BpiResult};
 
-const DEFAULT_ROOM_ID: i64 = 4354019;
+const DEFAULT_ROOM_ID: u64 = 4354019;
 const DEFAULT_AREA_ID: u64 = 309;
 const MUTATING_ENV: &str = "BPI_MUTATING_TEST";
 
@@ -32,18 +32,25 @@ fn mutating_enabled() -> bool {
     std::env::var(MUTATING_ENV).ok().as_deref() == Some("1")
 }
 
+fn identifier(key: &'static str, default: u64) -> BpiResult<u64> {
+    match std::env::var(key) {
+        Err(std::env::VarError::NotPresent) => Ok(default),
+        value => value
+            .ok()
+            .and_then(|s| s.parse::<u64>().ok())
+            .filter(|&v| v > 0)
+            .ok_or_else(|| BpiError::invalid_parameter(key, "请填写有效的正整数 ID")),
+    }
+}
+
 #[tokio::main]
 async fn main() -> BpiResult<()> {
     let stop_if_live = std::env::args().any(|a| a == "--stop-if-live");
     let stop_only = std::env::args().any(|a| a == "--stop-only");
-    let room_id: i64 = std::env::var("BILI_ROOM_ID")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(DEFAULT_ROOM_ID);
-    let area_id: u64 = std::env::var("BILI_AREA_ID")
-        .ok()
-        .and_then(|s| s.parse().ok())
-        .unwrap_or(DEFAULT_AREA_ID);
+    let room = identifier("BILI_ROOM_ID", DEFAULT_ROOM_ID)?;
+    let room_id = i64::try_from(room)
+        .map_err(|_| BpiError::invalid_parameter("BILI_ROOM_ID", "房间号超出查询接口范围"))?;
+    let area_id = identifier("BILI_AREA_ID", DEFAULT_AREA_ID)?;
 
     let bpi = account::authenticated_client()?;
 
@@ -65,7 +72,7 @@ async fn main() -> BpiResult<()> {
     if stop_only {
         if info.live_status == 1 {
             println!("执行关播...");
-            let stop = live.live_stop(room_id as u64, "pc").await?;
+            let stop = live.live_stop(room, "pc").await?;
             println!("关播结果: status={}", stop.status);
             tokio::time::sleep(std::time::Duration::from_secs(3)).await;
         } else {
@@ -88,7 +95,7 @@ async fn main() -> BpiResult<()> {
     if info.live_status == 1 {
         if stop_if_live {
             println!("已在直播，--stop-if-live：先关播...");
-            let stop = live.live_stop(room_id as u64, "pc").await?;
+            let stop = live.live_stop(room, "pc").await?;
             println!("关播结果: status={}", stop.status);
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         } else {
@@ -105,7 +112,7 @@ async fn main() -> BpiResult<()> {
     println!("  rtmp: {}{}", stream.addr.addr, mask(&stream.addr.code));
 
     println!("\n[2/2] WebLiveCenterStartLive (WBI)...");
-    let start = live.live_web_center_start(room_id as u64, area_id).await?;
+    let start = live.live_web_center_start(room, area_id).await?;
     println!("  status={} live_key={}", start.status, start.live_key);
     if let Some(rtmp) = &start.rtmp {
         println!("  rtmp(响应): {}{}", rtmp.addr, mask(&rtmp.code));

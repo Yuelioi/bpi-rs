@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CourseInfo {
+    pub cooperators: Option<Vec<CourseCooperator>>,
     pub brief: CourseBrief,
     /// 优惠券；无可用优惠时可能为 null 或省略
     pub coupon: Option<CourseCoupon>,
@@ -35,6 +36,13 @@ pub struct CourseInfo {
     pub title: String,
     pub up_info: CourseUpInfo,
     pub user_status: CourseUserStatus,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CourseCooperator {
+    pub mid: u64,
+    pub nick_name: String,
+    pub role: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -154,7 +162,8 @@ pub struct CourseUpInfo {
 pub struct CoursePendant {
     pub image: String,
     pub name: String,
-    pub pid: u64,
+    /// 无有效挂件时可能返回负数，与通用挂件模型一致。
+    pub pid: i64,
     // pub follower: u64,
 }
 
@@ -207,6 +216,17 @@ mod tests {
 
     const TEST_SEASON_ID: u64 = 556;
     const TEST_EP_ID: u64 = 20767;
+
+    #[test]
+    fn course_pendant_preserves_signed_identifier() -> serde_json::Result<()> {
+        for pid in [-1, 0, i64::from(u32::MAX) + 1] {
+            let pendant: CoursePendant = serde_json::from_value(serde_json::json!({
+                "image":"", "name":"", "pid":pid
+            }))?;
+            assert_eq!(pendant.pid, pid);
+        }
+        Ok(())
+    }
 
     #[test]
     fn course_without_coupon_or_discount_decodes() -> BpiResult<()> {

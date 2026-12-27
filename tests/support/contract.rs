@@ -146,6 +146,54 @@ pub struct ProbeResult {
     pub response: ProbeResponse,
 }
 
+/// 只接受一致的 code/errno。业务码的数字和字符串形式不相互转换。
+pub fn business_code(body: &serde_json::Value) -> BpiResult<&serde_json::Value> {
+    let code = match (body.get("code"), body.get("errno")) {
+        (Some(a), Some(b)) if a != b => {
+            return Err(BpiError::unsupported_response("code 和 errno 冲突"));
+        }
+        (code, errno) => code
+            .or(errno)
+            .ok_or_else(|| BpiError::unsupported_response("缺少业务码"))?,
+    };
+    if code.as_str().is_some_and(|s| !s.is_empty())
+        || code.as_i64().is_some_and(|n| i32::try_from(n).is_ok())
+    {
+        return Ok(code);
+    }
+    Err(BpiError::unsupported_response(
+        "业务码必须是 i32 或非空文本",
+    ))
+}
+
+/// 供离线契约和实时探针共用，避免将响应内容写进错误消息。
+pub fn validate_code(body: &serde_json::Value, expect: &serde_json::Value) -> BpiResult<()> {
+    if expect.get("binary").and_then(|b| b.as_bool()) == Some(true) {
+        if body.get("kind").and_then(|k| k.as_str()) != Some("binary")
+            || body.get("code").is_some()
+            || body.get("errno").is_some()
+        {
+            return Err(BpiError::unsupported_response("未收到预期的二进制响应"));
+        }
+        return Ok(());
+    }
+    let expected = match (expect.get("api_code"), expect.get("api_code_text")) {
+        (Some(n), None) if n.is_i64() => n,
+        (None, Some(s)) if s.is_string() => s,
+        (None, None) => return Ok(()),
+        _ => {
+            return Err(BpiError::invalid_parameter(
+                "expect",
+                "业务码预期类型不一致",
+            ));
+        }
+    };
+    if business_code(body)? != expected {
+        return Err(BpiError::unsupported_response("探针响应业务码与契约不符"));
+    }
+    Ok(())
+}
+
 impl ProbeResult {
     pub fn sanitized(&self) -> Self {
         let mut output = self.clone();
@@ -155,18 +203,7 @@ impl ProbeResult {
     }
 
     pub fn validate_expectations(&self, contract: &ApiContract) -> BpiResult<()> {
-        if let Some(expected_code) = contract.expect.get("api_code") {
-            let actual_code = self
-                .response
-                .body
-                .get("code")
-                .ok_or_else(|| BpiError::unsupported_response("probe response missing code"))?;
-            if actual_code != expected_code {
-                return Err(BpiError::unsupported_response(format!(
-                    "probe api_code mismatch: expected {expected_code}, got {actual_code}"
-                )));
-            }
-        }
+        validate_code(&self.response.body, &contract.expect)?;
 
         if let Some(expected_vip_active) = contract.expect.get("vip_active") {
             let expected_vip_active = expected_vip_active.as_bool().ok_or_else(|| {
@@ -192,9 +229,7 @@ impl ProbeResult {
             let actual_vip_active = vip_status == 1 && vip_due_date > 0;
 
             if actual_vip_active != expected_vip_active {
-                return Err(BpiError::unsupported_response(format!(
-                    "probe vip_active mismatch: expected {expected_vip_active}, got {actual_vip_active}"
-                )));
+                return Err(BpiError::unsupported_response("会员状态与契约不符"));
             }
         }
 

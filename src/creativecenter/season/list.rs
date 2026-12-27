@@ -50,7 +50,8 @@ pub struct SeasonStat {
     pub his_rank: u32,
     pub like: u64,
     pub subscription: u64,
-    pub vt: u32,
+    /// 与稿件统计保持一致，使用有符号数保留不可用标记。
+    pub vt: i64,
 }
 
 /// 小节包装器

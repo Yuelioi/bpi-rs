@@ -2,6 +2,14 @@
 members = ["crates/bpi-probe"]
 resolver = "3"
 
+[workspace.lints.clippy]
+cast_possible_truncation = "deny"
+cast_possible_wrap = "deny"
+cast_sign_loss = "deny"
+
+[lints]
+workspace = true
+
 [package]
 name = "bpi-rs"
 version = "0.3.1"
@@ -116,7 +124,6 @@ bitflags = { version = "2.9" }
 uuid = { version = "1.18", features = ["v4"], optional = true }
 
 tokio-util = { version = "0.7", features = ["codec"], optional = true }
-serde_with = "3.14"
 
 
 [dev-dependencies]
