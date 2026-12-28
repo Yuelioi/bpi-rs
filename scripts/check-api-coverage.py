@@ -1,6 +1,7 @@
 """核对 SDK 协议表。只读取本地文件，永不导入或执行 wheel 里的代码。"""
 import argparse
 from collections import Counter, defaultdict
+from datetime import date
 import hashlib
 import json
 from pathlib import Path
@@ -103,7 +104,60 @@ def compare(path, routes):
         raise SystemExit(1)
 
 
-def index(routes, models):
+def observations(routes):
+    """从 SDK 静态记录生成两份索引，保留层次、日期和缺前提的区别。"""
+    source = (ROOT / "src/verification.rs").read_text(encoding="utf-8")
+    start = source.index("observations! {") + len("observations! {")
+    block = source[start:source.index("\n}", start)].strip()
+    known = {f"{row[0]}.{row[1]}" for row in routes.values()}
+    for path in (ROOT / "tests/contracts").rglob("contract.json"):
+        known.add(json.loads(path.read_bytes()).get("name"))
+    checks = {}
+    for line in block.splitlines():
+        m = re.fullmatch(r'"([\w.]+)", "([\d-]+)", (\w+)(?:\((-?\d+)\))?, "([^"|]+)";', line.strip())
+        if not m:
+            raise SystemExit("无法解析复查记录，请核对 src/verification.rs")
+        name, day, status, code, note = m.groups()
+        date.fromisoformat(day)
+        if name not in known or name in checks:
+            raise SystemExit(f"未知或重复的只读复查入口 {name}")
+        if status in ("HttpError", "ApiError") and code:
+            layer = "HTTP" if status == "HttpError" else "API"
+            label = f"未通过 · {layer} {code}"
+        elif status in ("MissingPrerequisite", "PassedOnRecheck") and code is None:
+            label = "缺前提" if status == "MissingPrerequisite" else "复测通过"
+        else:
+            raise SystemExit(f"无效的复查状态 {name}")
+        checks[name] = label, day, note
+    return checks
+
+
+def verification_doc(checks):
+    counts = Counter(label.split(" ·")[0] for label, _, _ in checks.values())
+    lines = [
+        "# 只读接口复查清单", "",
+        "记录曾经失败或缺少前提的查询。日期为北京时间。每行保留该操作最近一次核对结果，"
+        "没有列出的操作不能据此判定已通过。业务方法和旧地址可能使用不同的请求。",
+        "",
+        f"清单内 {counts['未通过']} 项最近一次未通过，{counts['缺前提']} 项缺少验证前提，"
+        f"{counts['复测通过']} 项复测通过。各行并非来自同一轮测试。",
+        "",
+        "`HTTP` 为响应状态，`API` 为响应正文里的业务码。平台限制时请停止连续调用。"
+        "查看[现用方法和限制](api-coverage.md#已知限制)或[协议索引](api-routes.md)。",
+        "",
+        "```rust", 'if let Some(check) = bpi_rs::verification::find("login.daily_reward") {',
+        '    println!("{} {:?} {}", check.checked_on, check.outcome, check.note);', "}", "```", "",
+        "启用 `api` 时也可调用 `bpi_rs::api::video::STAT.verification()`。记录不会改变调用权限、选择其他接口或发出请求。",
+        "",
+        "<!-- 由 scripts/check-api-coverage.py --write 生成 -->",
+        "", "| 操作 | 验证结果 | 检查日期 | 影响与建议 |", "| --- | --- | --- | --- |",
+    ]
+    for name, (label, day, note) in sorted(checks.items()):
+        lines.append(f"| `{name}` | {label} | {day} | {note} |")
+    return "\n".join(lines) + "\n"
+
+
+def index(routes, models, checks):
     contracts = defaultdict(list)
     for path in sorted((ROOT / "tests/contracts").rglob("contract.json")):
         data = json.loads(path.read_bytes())
@@ -120,7 +174,7 @@ def index(routes, models):
         "",
         "从 `bpi_rs::api::typed` 下的同名常量调用，返回类型由 SDK 推断。点击返回类型可查看绑定声明。"
         "`Acknowledged` 只确认业务成功，`Option<T>` 区分没有数据。表中的功能名是关闭默认功能时除 `api` 外需要启用的模块。"
-        "绑定不保证地址仍在服务，使用前请查看[实测限制和可用路径](api-coverage.md#已知限制)。",
+        "带标记的入口见[只读复查清单](verification.md)。未标记不代表通过。参阅[实测限制和可用路径](api-coverage.md#已知限制)。",
         "",
         " · ".join(f"[{g} ({n})](#{g})" for g, n in groups.items()),
         "",
@@ -144,7 +198,10 @@ def index(routes, models):
         shown = f"[`{name_in_code}`](../src/api/typed/bindings.rs#L{model_line})"
         if feature:
             shown += f" · `{feature}`"
-        cells = [f"[`{group}::{name}`](../src/api/endpoints.rs#L{line})",
+        heading = f"[`{group}::{name}`](../src/api/endpoints.rs#L{line})"
+        if check := checks.get(f"{group}.{name}"):
+            heading += f" · [{check[0]}](verification.md)"
+        cells = [heading,
                  f"{key.split()[0]} {encoding}", " · ".join(auth),
                  query.replace(",", ", "), body.replace(",", ", "), reply, shown, "、".join(contracts[key]), "、".join(origins)]
         lines.append("| " + " | ".join(cells) + " |")
@@ -162,11 +219,13 @@ def main():
     if hashlib.sha256("\n".join(sorted(routes)).encode()).hexdigest() != PIN:
         raise SystemExit("方法与完整 URL 集合变化，请先用 --wheel 复核差异并同步 Rust 测试")
     models = bindings(routes)
-    doc = index(routes, models)
-    if args.write:
-        DOC.write_text(doc, encoding="utf-8")
-    elif not DOC.is_file() or DOC.read_text(encoding="utf-8") != doc:
-        raise SystemExit("请运行 python3 scripts/check-api-coverage.py --write 并检查变动")
+    checks = observations(routes)
+    for path, doc in ((DOC, index(routes, models, checks)),
+                      (DOC.with_name("verification.md"), verification_doc(checks))):
+        if args.write:
+            path.write_text(doc, encoding="utf-8")
+        elif not path.is_file() or path.read_text(encoding="utf-8") != doc:
+            raise SystemExit(f"{path.name} 需更新，请运行 python3 scripts/check-api-coverage.py --write 并检查变动")
     print("协议入口", len(routes), "类型绑定", len(models), dict(Counter(value[3] for value in routes.values())))
 
 

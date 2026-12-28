@@ -103,6 +103,7 @@ mod testing;
 
 // bv aid互转, 以及生成wbi
 pub mod utils;
+pub mod verification;
 
 pub use client::BpiClient;
 pub use err::error::BpiError;

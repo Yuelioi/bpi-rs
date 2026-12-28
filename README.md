@@ -5,7 +5,11 @@
 >
 > 上传视频、设置 16:9 和 4:3 双封面、选择分区、检查标签和话题后，可以先存云草稿，也可以直接投稿或定时发布。已投稿件支持编辑、调整分 P 顺序和追加分 P。
 >
-> [查看投稿示例](docs/creator-publishing.md) · 请使用当前源码并启用 `creativecenter` 功能。只想备稿时，调用 `save_draft` 即可。**调用 `submit` 会送审，即使选择「仅自己可见」也一样。**
+> [查看投稿示例](docs/creator-publishing.md) · 使用 `0.4` 并启用 `creativecenter` 功能。只想备稿时，调用 `save_draft` 即可。**调用 `submit` 会送审，即使选择「仅自己可见」也一样。**
+
+**查询前先看[只读复查清单](docs/verification.md)。** 每个标记都附有检查日期、结果和使用建议。可以用 `bpi_rs::verification::find("login.daily_reward")` 查看记录。每日奖励最近一次 SDK 巡检返回 HTTP 412，不能据此判断今日任务是否完成。直播回放列表已复测通过。
+
+从 0.3 升级时请先看[迁移说明](#升级到-04)，部分返回类型和默认网络行为有变化。
 
 ### 新增能力
 
@@ -48,7 +52,7 @@
 
 ```toml
 [dependencies]
-bpi-rs = "0.3"
+bpi-rs = "0.4"
 ```
 
 或：
@@ -193,7 +197,7 @@ BPI_RUN_EXAMPLE=1 cargo run --example module_clients
 
 设置 `BPI_COOKIE` 后，示例可以额外调用 `client.login().nav()` 等登录态接口。
 
-## 升级当前主分支
+## 升级到 0.4
 
 | 调用位置 | 需要处理的变化 |
 | --- | --- |
@@ -248,7 +252,7 @@ semantic_error()
 use bpi_rs::ApiEnvelope;
 ```
 
-漫画模块里剩余的 envelope 返回别名是兼容名，本质上也是 `ApiEnvelope<T>`。付费漫画阅读这类接口目前不作为 0.3 可用能力承诺。
+漫画模块里剩余的 envelope 返回别名是兼容名，本质上也是 `ApiEnvelope<T>`。付费漫画阅读这类接口不在 0.4 的可用范围内。
 
 ## 响应字段变化导致解析失败
 
@@ -365,4 +369,4 @@ Bilibili Web API 并不是官方稳定公开 API，上游接口、字段和错�
 
 私信接入与分页、发送风险说明见 [私信 API](docs/private-message-api.md)。
 
-当前版本 `0.3.1` 的能力增量见 [更新日志](CHANGELOG.md) 和 [三端对齐说明](docs/release-0.3.1.md)。
+当前版本 `0.4.0` 的变更见[更新日志](CHANGELOG.md)和[只读复查清单](docs/verification.md)。

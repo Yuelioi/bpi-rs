@@ -25,7 +25,7 @@
 
 同地址契约在回放时同时验证已有业务模型和协议模型。扩展探针用 `Endpoint::response_model()` 检查完整响应。新增依赖列表结果的接口时，在 `crates/bpi-probe/src/bin/verify/extended.rs` 声明依赖，并从已检查的响应提取编号。没有可用编号时跳过。旧地址的线上状态与当前业务方法分开保留，后者在 `verify/current.rs` 检查实际内容。
 
-`task ci` 校验协议清单、独立功能编译和离线测试。经账号所有者许可后，可在本机单独运行 `task verify_readonly`。探针在本机核对 `vip`。第三方 CID 查询单独使用匿名客户端。输出限定为方法名、状态、错误码、页数、缺失的模型字段名和汇总，禁止记录回执与账号内容。范围与退出码见[协议调用与验证](api-coverage.md)。不将账号交给 GitHub Actions。
+`task ci` 校验协议清单、独立功能编译和离线测试。更新只读实测标记时，只在 `src/verification.rs` 记录规范名、核对日期、结果和不含用户数据的说明。复测成功后使用 `PassedOnRecheck`，缺少查询前提时使用 `MissingPrerequisite`。运行 `python3 scripts/check-api-coverage.py --write` 同步协议索引和复查清单。经账号所有者许可后，可在本机单独运行 `task verify_readonly`。探针在本机核对 `vip`。第三方 CID 查询单独使用匿名客户端。输出限定为方法名、状态、错误码、页数、缺失的模型字段名和汇总，禁止记录回执与账号内容。范围与退出码见[协议调用与验证](api-coverage.md)。不将账号交给 GitHub Actions。
 
 ## 默认检查
 

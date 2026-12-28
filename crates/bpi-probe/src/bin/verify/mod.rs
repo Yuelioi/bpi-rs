@@ -1,6 +1,6 @@
 use super::*;
 use bpi_probe::{
-    batch::probe_contracts_for_case,
+    batch::{BatchProbeCase, probe_contracts_for_case},
     contract::ApiContract,
     model::{parse_registered_model, validate_binding},
     run::ContractSession,
@@ -8,6 +8,7 @@ use bpi_probe::{
 use bpi_rs::ids::Bvid;
 use serde_json::json;
 use std::future::Future;
+use tokio::time::Instant;
 mod creator;
 mod current;
 mod extended;
@@ -259,13 +260,21 @@ pub struct Scan {
     pub failed: usize,
     pub skipped: usize,
     limited: usize,
+    resume_at: Option<Instant>,
 }
 impl Scan {
+    pub fn summary(&self, outcome: &str) {
+        println!(
+            "{outcome} ok={} failed={} skip={}",
+            self.ok, self.failed, self.skipped
+        );
+    }
+
     fn skip(&mut self, n: &str) {
         self.skipped += 1;
         println!("SKIP {n} prerequisite")
     }
-    async fn failure(&mut self, n: &str, e: BpiError) -> BpiResult<()> {
+    fn failure(&mut self, n: &str, e: BpiError) -> BpiResult<()> {
         self.failed += 1;
         if let BpiError::Decode { source } = &e
             && let Some(field) = missing_field(source)
@@ -287,15 +296,16 @@ impl Scan {
             };
             println!("{kind} {n}");
         }
-        if e.http_status() == Some(429) {
-            return Err(e);
-        }
-        if matches!(e.code(), Some(-352 | -412 | -509)) || e.http_status() == Some(412) {
+        if e.is_request_limited() {
             self.limited += 1;
-            if self.limited >= 2 {
+            // 身份预检受限时不能继续，也不能将平台限制报告成账号失效。
+            if stage(n).preflight() || e.http_status() == Some(429) || self.limited >= 2 {
+                // 本次失败已经记账。停止时保留已有计数，不把未运行的项记作跳过。
+                self.summary("HALT");
                 return Err(e);
             }
-            tokio::time::sleep(Duration::from_secs(15)).await;
+            // 只约束下一项，不在最后一次查询后等待，也不重发受限请求。
+            self.resume_at = Some(Instant::now() + Duration::from_secs(60));
         }
         Ok(())
     }
@@ -304,14 +314,14 @@ impl Scan {
         n: &str,
         fut: impl Future<Output = BpiResult<T>>,
     ) -> BpiResult<Option<T>> {
-        match paced(fut).await {
+        match self.paced(n, fut).await {
             Ok(value) => {
                 self.ok += 1;
                 println!("OK {n}");
                 Ok(Some(value))
             }
             Err(e) => {
-                self.failure(n, e).await?;
+                self.failure(n, e)?;
                 Ok(None)
             }
         }
@@ -334,46 +344,30 @@ impl Scan {
             "video_ranking.region_dynamic" => "RegionArchivesData",
             _ => "",
         });
-        let mut requests = probe_contracts_for_case(c, case, pages)?
-            .into_iter()
-            .map(|v| v.contract);
+        let mut requests = probe_contracts_for_case(c, case, pages)?.into_iter();
         let mut count = 0;
         let mut cursor = None;
-        while let Some(mut r) = cursor.take().or_else(|| requests.next()) {
-            r.expect = json!({});
-            if state.bind(n, &mut r).is_none() {
+        while let Some(mut probe) = cursor.take().or_else(|| requests.next()) {
+            probe.contract.expect = json!({});
+            if state.bind(n, &mut probe.contract).is_none() {
                 self.skip(n);
                 return Ok(());
             }
-            let res = match paced(session.execute(&r)).await {
-                Ok(x) => x.response,
-                Err(e) => return self.failure(n, e).await,
+            let (b, last) = match self.read_page(c, &probe, session, model).await {
+                Ok(page) => page,
+                Err(e) => {
+                    if let Some(page) = probe.page {
+                        println!("FAILED_PAGE {n} {page}");
+                    }
+                    return self.failure(n, e);
+                }
             };
-            if !(200..300).contains(&res.status) {
-                return self.failure(n, BpiError::http(res.status)).await;
-            }
-            let b = res.body;
-            if let Some(code) = b
-                .get("code")
-                .or_else(|| b.get("errno"))
-                .and_then(Value::as_i64)
-                .and_then(|x| i32::try_from(x).ok())
-                .filter(|x| *x != 0)
-            {
-                return self.failure(n, BpiError::from_code(code)).await;
-            }
-            let input = serde_json::to_vec(&b)?;
-            if let Err(e) =
-                parse_registered_model(model, &input).and_then(|_| validate_binding(c, &input))
-            {
-                return self.failure(n, e).await;
-            }
             let data = &b["data"];
             count += 1;
             if count == 1 {
                 state.observe(n, data)
             }
-            if count >= pages || empty_page(data) {
+            if count >= pages || last || empty_page(data) {
                 break;
             }
             if n == "historytoview.history_list" {
@@ -381,7 +375,7 @@ impl Scan {
                 if let (Some(max), Some(at), Some(business)) =
                     (id(&v["max"]), id(&v["view_at"]), v["business"].as_str())
                 {
-                    let q = &mut r.request.query;
+                    let q = &mut probe.contract.request.query;
                     if q.get("max") == Some(&max.to_string())
                         && q.get("view_at") == Some(&at.to_string())
                     {
@@ -390,7 +384,7 @@ impl Scan {
                     q.insert("max".into(), max.to_string());
                     q.insert("view_at".into(), at.to_string());
                     q.insert("business".into(), business.to_owned());
-                    cursor = Some(r);
+                    cursor = Some(probe);
                 }
             }
         }
@@ -398,7 +392,53 @@ impl Scan {
         println!("OK {n} {count}");
         Ok(())
     }
+
+    async fn paced<T>(&self, name: &str, fut: impl Future<Output = BpiResult<T>>) -> BpiResult<T> {
+        // VIP 巡检已经连续读取登录与会员状态。第三个请求（每日奖励）单独留出间隔。
+        let interval = if stage(name) == Stage::Reward {
+            Duration::from_secs(3)
+        } else {
+            Duration::from_millis(700)
+        };
+        let start = Instant::now() + interval;
+        tokio::time::sleep_until(self.resume_at.map_or(start, |until| until.max(start))).await;
+        tokio::time::timeout(Duration::from_secs(20), fut)
+            .await
+            .map_err(|_| BpiError::network("超时"))?
+    }
+
+    async fn read_page(
+        &self,
+        contract: &EndpointContract,
+        probe: &BatchProbeCase,
+        session: &mut ContractSession<'_>,
+        model: &str,
+    ) -> BpiResult<(Value, bool)> {
+        let response = self
+            .paced(&contract.name, session.execute(&probe.contract))
+            .await?
+            .response;
+        if !(200..300).contains(&response.status) {
+            return Err(BpiError::http(response.status));
+        }
+        let body = response.body;
+        if let Some(code) = body
+            .get("code")
+            .or_else(|| body.get("errno"))
+            .and_then(Value::as_i64)
+            .and_then(|x| i32::try_from(x).ok())
+            .filter(|x| *x != 0)
+        {
+            return Err(BpiError::from_code(code));
+        }
+        let input = serde_json::to_vec(&body)?;
+        parse_registered_model(model, &input)?;
+        validate_binding(contract, &input)?;
+        let last = probe.reached_last_page(contract, &body)?;
+        Ok((body, last))
+    }
 }
+
 fn empty_page(d: &Value) -> bool {
     let empty = |v: &Value| v.is_null() || v.as_array().is_some_and(|l| l.is_empty());
     empty(d)
@@ -422,9 +462,62 @@ fn empty_page(d: &Value) -> bool {
         || d["has_more"] == 0
         || d["cursor"]["is_end"] == true
 }
-async fn paced<T>(fut: impl Future<Output = BpiResult<T>>) -> BpiResult<T> {
-    tokio::time::sleep(Duration::from_millis(700)).await;
-    tokio::time::timeout(Duration::from_secs(20), fut)
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn limit_cools_only_the_next_query_and_never_replays_the_failed_one() {
+        let mut scan = Scan::default();
+        let start = Instant::now();
+        let first = scan
+            .one("login.daily_reward", async {
+                assert!(start.elapsed() >= Duration::from_secs(3));
+                Err::<(), _>(BpiError::http(412))
+            })
+            .await
+            .unwrap();
+        assert!(first.is_none());
+        let blocked = Instant::now();
+        scan.one("login.today_coin_exp", async {
+            assert!(blocked.elapsed() >= Duration::from_secs(60));
+            Ok(())
+        })
         .await
-        .map_err(|_| BpiError::network("超时"))?
+        .unwrap();
+        let err = scan
+            .one("live_area.LIST", async {
+                Err::<(), _>(BpiError::from_code(-352))
+            })
+            .await
+            .unwrap_err();
+        assert_eq!(err.code(), Some(-352));
+        assert_eq!((scan.ok, scan.failed, scan.skipped), (1, 2, 0));
+    }
+
+    #[test]
+    fn preflight_limits_preserve_the_platform_error_and_stop_before_private_reads() {
+        for name in ["login.nav", "login.vip_info"] {
+            let mut scan = Scan::default();
+            let err = scan.failure(name, BpiError::http(412)).unwrap_err();
+            assert_eq!(err.http_status(), Some(412));
+            assert_eq!(scan.failed, 1);
+            assert!(scan.resume_at.is_none());
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn http_429_stops_immediately_while_a_service_timeout_does_not_trigger_cooldown() {
+        let mut scan = Scan::default();
+        let start = Instant::now();
+        scan.failure("live.replay_list", BpiError::from_code(-504))
+            .unwrap();
+        assert!(scan.resume_at.is_none());
+        let err = scan
+            .failure("login.daily_reward", BpiError::http(429))
+            .unwrap_err();
+        assert_eq!(err.http_status(), Some(429));
+        assert_eq!(start.elapsed(), Duration::ZERO);
+    }
 }

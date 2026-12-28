@@ -71,6 +71,8 @@ async fn example() -> BpiResult<()> {
 
 ## 已知限制
 
+[只读复查清单](verification.md)列出最近一次检查的日期、结果和建议。已知的 HTTP 错误、业务错误、缺少前提和复测通过分别标记。通过 `bpi_rs::verification::find("login.daily_reward")` 或协议常量的 `verification()` 方法查询，不会产生网络请求。
+
 协议表保留参考包的原始目标。下表列出对应业务在只读复查中的表现。高层方法直接请求列出的服务，失败时不会自动换地址重试。HTTP 状态与 JSON 里的业务码分开记录。
 
 | 原入口或现象 | 使用建议 |
@@ -87,6 +89,7 @@ async fn example() -> BpiResult<()> {
 | `user.EVENTS` 返回 HTTP 404 | 可读取本人 `creative_center.UPLOAD_MANAGER_VIDEO` 的 `ctime` 和正数 `dtime`，按页整理创建记录与设置的定时时间，不能据此断定实际公开时间 |
 | `video.PBP` 返回 HTTP 404 | 对 `danmaku().segment(...)` 的结果调用 `density(bucket_seconds)`，按视频绝对时间统计当前段的弹幕量。只保留非空区间，负进度另计。没有还原平台高能曲线 |
 | `bangumi.COLLECTIVE_INFO_OVERSEA` 返回 HTTP 502 | [国际站](https://www.bilibili.tv/en/play/2433174)公开资料用 `bangumi().international_season(id)`，传国际站的非零季编号。独立请求不携带国内站账号信息，也不取播放地址。国内站仍用 `bangumi().detail_by_season_id(...)` |
+| `live.replay_list` 返回空列表或 `-504` | 读取本人的直播回放后用 `ReplayListData::next_page()` 判断是否继续。空列表、末页时停止。业务码 `-504` 表示平台调用超时，不能据此判断没有回放 |
 | `login.daily_reward` 可能返回 HTTP 412 | 需要已登录账号。遇到平台限制时停止，不能判断任务完成状态。只查今日投币经验有独立的 `login().today_coin_exp()` |
 | 动态转发可能返回 `-352` | `dynamic().forwards(...)` 使用当前客户端的身份。请求前选择匿名或已配置账号，受限时不自动换身份重试 |
 | `live_area.LIST` 返回 `-352` | `live().area_list()` 可查分区名称和编号。关键词搜索 `live_room` 可以查直播间，结果不代表完整的分区列表 |
@@ -129,6 +132,8 @@ task verify_readonly
 # 在仓库根目录按范围运行
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 contracts
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 contracts --only video.collection.seasons_series_list,video.collection.series_info
+# 单独检查每日奖励和本人回放，最多三页。会先核对登录及会员状态。
+BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 3 contracts --only login.daily_reward,live.replay_list
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 creator
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 current --only current.dynamic.pictures,current.topic.latest
 BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.toml 1 extended --only game.INFO,vote.VOTE_INFO
@@ -150,6 +155,10 @@ BPI_PROBE=1 cargo run --locked -p bpi-probe --bin bpi-verify -- --vip account.to
 | `watchroom.INFO` 或 `watchroom.SEASON` | `BPI_VERIFY_WATCH_ROOM_ID` 指定已有房间。先检查房间号，再用该房间返回的季与集编号取片集。缺少房间或当前片集时跳过依赖项，不创建或加入房间 |
 | `user.UPOWER_QA_LIST` 或 `user.UPOWER_QA_DETAIL` | 可用 `BPI_VERIFY_QA_UP_MID` 指定有权访问的 UP 主。详情只读取本次列表中返回的提问编号，列表为空时跳过。不购买访问权限 |
 
-账号验证先检查当前登录与 VIP 状态。没有符合条件的内容或权限时跳过相关详情。出现 HTTP 429 立即停止，HTTP 412 或指定业务限制码首次出现后暂停，第二次停止，不自动重试。`extended --after <协议名>` 只运行该入口之后的项目，不会重建前半段的列表结果。需要单独重查某组时，先确认限制解除，再用 `--only` 指定详情名。
+账号验证先检查当前登录与 VIP 状态。`bpi-verify` 在每日奖励请求前留出 3 秒，其他契约保留 700 毫秒的间隔。没有符合条件的内容或权限时跳过相关详情。身份预检受限或任意请求出现 HTTP 429 时立即停止。其他请求遇到 HTTP 412 或业务码 `-352`、`-412`、`-509` 首次出现后，下一项最早在 60 秒后开始，第二次出现就停止。受限请求不自动重试。
 
-结果标记为 `OK`、`SKIP`、`API`、`HTTP`、`EMPTY`、`DECODE`、`NETWORK` 或 `INVALID`。`ABSENT` 是明确允许无实体的成功回执，`EMPTY` 表示缺少必需数据。`FIELD` 只显示缺失的模型字段名。输出不保存原始响应。`DONE` 表示跑至末尾。退出码 0 表示无失败项，1 表示完成但有失败，2 表示中止，跳过数单列。
+`BpiError::is_request_limited()` 可识别上述限制，`is_service_timeout()` 对应业务码 `-504` 或 HTTP 504。两类错误都保留原始状态码。超时不能证明写入已经失败，应先核对结果。
+
+`extended --after <协议名>` 只运行该入口之后的项目，不会重建前半段的列表结果。需要单独重查某组时，先确认限制解除，再用 `--only` 指定详情名。
+
+结果标记为 `OK`、`SKIP`、`API`、`HTTP`、`EMPTY`、`DECODE`、`NETWORK` 或 `INVALID`。`ABSENT` 是明确允许无实体的成功回执，`EMPTY` 表示缺少必需数据。`FIELD` 只显示缺失的模型字段名。`FAILED_PAGE` 是带页码契约失败时的附加信息，不另计一次失败。输出不保存原始响应。`DONE` 表示跑至末尾。`HALT` 记录因平台限制停止时已核对的数量，尚未执行的项目不计入跳过。退出码 0 表示无失败项，1 表示完成但有失败，2 表示中止，跳过数单列。

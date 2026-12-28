@@ -156,6 +156,7 @@ pub async fn run_batch(config: BatchRunConfig) -> BpiResult<BatchRunSummary> {
                 summary.attempted += 1;
                 let result = execute_contract(&probe_case.contract, &accounts).await?;
                 validate_case_model(case, &result)?;
+                let done = probe_case.reached_last_page(&contract, &result.response.body)?;
                 write_probe_result(
                     &config.output_root,
                     &contract,
@@ -164,6 +165,9 @@ pub async fn run_batch(config: BatchRunConfig) -> BpiResult<BatchRunSummary> {
                     &result,
                 )?;
                 summary.written += 1;
+                if done {
+                    break;
+                }
             }
         }
     }
@@ -207,6 +211,32 @@ pub fn enforce_risk_gate(risk: Option<ApiRisk>, gate: BatchRunGate) -> BpiResult
 pub struct BatchProbeCase {
     pub contract: ApiContract,
     pub page: Option<i64>,
+}
+
+impl BatchProbeCase {
+    /// 回放列表不用通用 list 字段。两个巡检入口都要在空页、末页或
+    /// 预期的未登录响应后停止，服务端重复返回前一页时不能计作成功。
+    pub fn reached_last_page(
+        &self,
+        endpoint: &EndpointContract,
+        body: &serde_json::Value,
+    ) -> BpiResult<bool> {
+        use bpi_rs::live::live_replay::ReplayListData;
+        if endpoint.name != "live.replay_list" {
+            return Ok(false);
+        }
+        if body["code"].as_i64().is_some_and(|code| code != 0) {
+            return Ok(true);
+        }
+        let page = ReplayListData::deserialize(&body["data"])
+            .map_err(|_| BpiError::parse("直播回放分页数据无效"))?;
+        if self.page != Some(i64::from(page.pagination.page)) || page.pagination.page_size <= 0 {
+            return Err(BpiError::unsupported_response(
+                "直播回放页码或每页数量不符合请求",
+            ));
+        }
+        Ok(page.next_page().is_none())
+    }
 }
 
 pub fn probe_contracts_for_case(
@@ -599,6 +629,28 @@ mod tests {
         assert_eq!(probe.request.auth.profile.as_deref(), Some("vip"));
         assert!(probe.request.auth.requires_cookie());
         assert_eq!(probe.expect["api_code"], 0);
+        Ok(())
+    }
+
+    #[test]
+    fn replay_probe_stops_at_empty_pages_and_rejects_repeated_pages() -> BpiResult<()> {
+        let contract = EndpointContract::from_slice(include_bytes!(
+            "../../../tests/contracts/live/account-private-read/replay-list/contract.json"
+        ))?;
+        let vip = contract
+            .cases
+            .iter()
+            .find(|c| case_profile(c) == "vip")
+            .unwrap();
+        let pages = probe_contracts_for_case(&contract, vip, 10)?;
+        let mut response = serde_json::json!({"code":0,"data":{
+            "pagination":{"page":1,"page_size":2},"replay_info":null
+        }});
+        assert!(pages[0].reached_last_page(&contract, &response)?);
+        response["data"]["replay_info"] = serde_json::json!([]);
+        assert!(pages[0].reached_last_page(&contract, &response)?);
+        assert!(pages[1].reached_last_page(&contract, &response).is_err());
+        assert!(pages[0].reached_last_page(&contract, &serde_json::json!({"code":-101}))?);
         Ok(())
     }
 

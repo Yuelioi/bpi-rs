@@ -124,6 +124,11 @@ impl Endpoint {
     pub fn is_read(self) -> bool {
         matches!(self.risk, Risk::Public | Risk::Private)
     }
+    /// 返回此协议在只读复查清单中的记录。没有记录不代表通过。
+    pub fn verification(self) -> Option<&'static crate::verification::Observation> {
+        crate::verification::find(self.name())
+    }
+
     /// 查询和正文中的已知字段。上游允许的可选项可能多于此清单。
     pub fn fields(self) -> (&'static str, &'static str) {
         self.fields.split_once('|').expect("字段描述缺少分隔符")

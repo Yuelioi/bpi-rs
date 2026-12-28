@@ -2,7 +2,7 @@
 
 共 43 组，451 个不同的方法和完整地址，其中 108 个有同方法、同地址的独立契约。契约只代表所列场景，空白表示没有精确匹配。详见[调用与验证](api-coverage.md)。
 
-从 `bpi_rs::api::typed` 下的同名常量调用，返回类型由 SDK 推断。点击返回类型可查看绑定声明。`Acknowledged` 只确认业务成功，`Option<T>` 区分没有数据。表中的功能名是关闭默认功能时除 `api` 外需要启用的模块。绑定不保证地址仍在服务，使用前请查看[实测限制和可用路径](api-coverage.md#已知限制)。
+从 `bpi_rs::api::typed` 下的同名常量调用，返回类型由 SDK 推断。点击返回类型可查看绑定声明。`Acknowledged` 只确认业务成功，`Option<T>` 区分没有数据。表中的功能名是关闭默认功能时除 `api` 外需要启用的模块。带标记的入口见[只读复查清单](verification.md)。未标记不代表通过。参阅[实测限制和可用路径](api-coverage.md#已知限制)。
 
 [activity (1)](#activity) · [album (6)](#album) · [app (2)](#app) · [article (8)](#article) · [article_category (1)](#article_category) · [audio (13)](#audio) · [audio_uploader (9)](#audio_uploader) · [bangumi (14)](#bangumi) · [black_room (7)](#black_room) · [channel_series (2)](#channel_series) · [cheese (3)](#cheese) · [client (2)](#client) · [common (17)](#common) · [creative_center (22)](#creative_center) · [credential (8)](#credential) · [dynamic (25)](#dynamic) · [emoji (4)](#emoji) · [favorite_list (14)](#favorite_list) · [game (9)](#game) · [garb (6)](#garb) · [homepage (5)](#homepage) · [hot (1)](#hot) · [interactive_video (4)](#interactive_video) · [live (40)](#live) · [live_area (1)](#live_area) · [login (17)](#login) · [manga (11)](#manga) · [music (2)](#music) · [note (3)](#note) · [opus (2)](#opus) · [rank (20)](#rank) · [search (10)](#search) · [session (11)](#session) · [show (4)](#show) · [topic (7)](#topic) · [toview (4)](#toview) · [user (64)](#user) · [video (44)](#video) · [video_tag (4)](#video_tag) · [video_uploader (8)](#video_uploader) · [video_zone (3)](#video_zone) · [vote (3)](#vote) · [watchroom (10)](#watchroom)
 
@@ -18,18 +18,18 @@
 
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`album::DETAIL`](../src/api/endpoints.rs#L27) | GET Query | Public | doc_id |  | Envelope | [`album::Detail`](../src/api/typed/bindings.rs#L54) |  | album.info.detail |
-| [`album::HOMEPAGE_PAINTER_ALBUMS_LIST`](../src/api/endpoints.rs#L28) | GET Query | Public | type, page_num, page_size |  | Envelope | [`album::Feed`](../src/api/typed/bindings.rs#L55) |  | album.info.homepage_painter_albums_list、album.info.painter_list |
-| [`album::HOMEPAGE_PHOTOS_ALBUMS_LIST`](../src/api/endpoints.rs#L29) | GET Query | Public | type, page_num, page_size |  | Envelope | [`album::Feed`](../src/api/typed/bindings.rs#L56) |  | album.info.homepage_photos_albums_list、album.info.photos_list |
-| [`album::HOMEPAGE_RECOMMENDED_PAINTERS`](../src/api/endpoints.rs#L30) | GET Query | Public | num |  | Envelope | [`album::Suggestions`](../src/api/typed/bindings.rs#L57) |  | album.info.homepage_recommended_painters |
-| [`album::HOMEPAGE_RECOMMENDED_PHOTOS_UPPERS`](../src/api/endpoints.rs#L31) | GET Query | Public | num |  | Envelope | [`album::Suggestions`](../src/api/typed/bindings.rs#L58) |  | album.info.homepage_recommended_photos_uppers |
-| [`album::USER_ALBUMS`](../src/api/endpoints.rs#L32) | GET Query | Public | biz, poster_uid, page_num, page_size |  | Envelope | [`album::Album`](../src/api/typed/bindings.rs#L59) |  | album.info.user_albums |
+| [`album::DETAIL`](../src/api/endpoints.rs#L27) · [未通过 · HTTP 404](verification.md) | GET Query | Public | doc_id |  | Envelope | [`album::Detail`](../src/api/typed/bindings.rs#L54) |  | album.info.detail |
+| [`album::HOMEPAGE_PAINTER_ALBUMS_LIST`](../src/api/endpoints.rs#L28) · [未通过 · HTTP 404](verification.md) | GET Query | Public | type, page_num, page_size |  | Envelope | [`album::Feed`](../src/api/typed/bindings.rs#L55) |  | album.info.homepage_painter_albums_list、album.info.painter_list |
+| [`album::HOMEPAGE_PHOTOS_ALBUMS_LIST`](../src/api/endpoints.rs#L29) · [未通过 · HTTP 404](verification.md) | GET Query | Public | type, page_num, page_size |  | Envelope | [`album::Feed`](../src/api/typed/bindings.rs#L56) |  | album.info.homepage_photos_albums_list、album.info.photos_list |
+| [`album::HOMEPAGE_RECOMMENDED_PAINTERS`](../src/api/endpoints.rs#L30) · [未通过 · HTTP 404](verification.md) | GET Query | Public | num |  | Envelope | [`album::Suggestions`](../src/api/typed/bindings.rs#L57) |  | album.info.homepage_recommended_painters |
+| [`album::HOMEPAGE_RECOMMENDED_PHOTOS_UPPERS`](../src/api/endpoints.rs#L31) · [未通过 · HTTP 404](verification.md) | GET Query | Public | num |  | Envelope | [`album::Suggestions`](../src/api/typed/bindings.rs#L58) |  | album.info.homepage_recommended_photos_uppers |
+| [`album::USER_ALBUMS`](../src/api/endpoints.rs#L32) · [未通过 · HTTP 404](verification.md) | GET Query | Public | biz, poster_uid, page_num, page_size |  | Envelope | [`album::Album`](../src/api/typed/bindings.rs#L59) |  | album.info.user_albums |
 
 ## app
 
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`app::SPLASH_BRAND`](../src/api/endpoints.rs#L35) | GET Query | Public · App | mobi_app, platform, screen_height, screen_width |  | Envelope | [`app::BrandList`](../src/api/typed/bindings.rs#L62) |  | app.splash.brand |
+| [`app::SPLASH_BRAND`](../src/api/endpoints.rs#L35) · [缺前提](verification.md) | GET Query | Public · App | mobi_app, platform, screen_height, screen_width |  | Envelope | [`app::BrandList`](../src/api/typed/bindings.rs#L62) |  | app.splash.brand |
 | [`app::SPLASH_LIST`](../src/api/endpoints.rs#L36) | GET Query | Public | mobi_app, platform, height, width, birth |  | Envelope | [`app::SplashConfig`](../src/api/typed/bindings.rs#L63) |  | app.splash.list |
 
 ## article
@@ -64,7 +64,7 @@
 | [`audio::AUDIO_OPERATE_COIN`](../src/api/endpoints.rs#L58) | POST Form | Spending · 登录 · CSRF(Body) |  | sid, multiply | Envelope | [`String`](../src/api/typed/bindings.rs#L92) |  | audio.audio_operate.coin |
 | [`audio::LIST_INFO_HOT`](../src/api/endpoints.rs#L59) | GET Query | Public | pn, ps |  | Envelope | [`audio::music_list::AudioHotMenuData`](../src/api/typed/bindings.rs#L94) · `audio` | [audio.hot_menu](../tests/contracts/audio/hot-menu/contract.json) | audio.list_info.hot |
 | [`audio::LIST_INFO_INFO`](../src/api/endpoints.rs#L60) | GET Query | Public | sid |  | Envelope | [`audio::Playlist`](../src/api/typed/bindings.rs#L95) |  | audio.list_info.info |
-| [`audio::LIST_INFO_SONG_LIST`](../src/api/endpoints.rs#L61) | GET Query | Public | sid, pn, ps |  | Envelope | [`audio::Songs`](../src/api/typed/bindings.rs#L96) |  | audio.list_info.song_list |
+| [`audio::LIST_INFO_SONG_LIST`](../src/api/endpoints.rs#L61) · [未通过 · HTTP 404](verification.md) | GET Query | Public | sid, pn, ps |  | Envelope | [`audio::Songs`](../src/api/typed/bindings.rs#L96) |  | audio.list_info.song_list |
 | [`audio::LIST_INFO_TAG`](../src/api/endpoints.rs#L62) | GET Query | Public | sid |  | Envelope | [`Vec<audio::MenuTag>`](../src/api/typed/bindings.rs#L97) |  | audio.list_info.tag |
 | [`audio::LIST_OPERATE_DEL_FAVORITE`](../src/api/endpoints.rs#L63) | DELETE Form | Action · 登录 · CSRF(Body) | sid | csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L98) |  | audio.list_operate.del_favorite |
 | [`audio::LIST_OPERATE_SET_FAVORITE`](../src/api/endpoints.rs#L64) | POST Form | Action · 登录 · CSRF(Body) |  | sid | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L99) |  | audio.list_operate.set_favorite |
@@ -88,7 +88,7 @@
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`bangumi::COLLECTIVE_INFO`](../src/api/endpoints.rs#L78) | GET Query | Public | season_id |  | Envelope | [`bangumi::Season`](../src/api/typed/bindings.rs#L113) |  | bangumi.info.collective_info |
-| [`bangumi::COLLECTIVE_INFO_OVERSEA`](../src/api/endpoints.rs#L79) | GET Query | Public | season_id |  | Envelope | [`bangumi::OverseasSeason`](../src/api/typed/bindings.rs#L114) |  | bangumi.info.collective_info_oversea |
+| [`bangumi::COLLECTIVE_INFO_OVERSEA`](../src/api/endpoints.rs#L79) · [未通过 · HTTP 502](verification.md) | GET Query | Public | season_id |  | Envelope | [`bangumi::OverseasSeason`](../src/api/typed/bindings.rs#L114) |  | bangumi.info.collective_info_oversea |
 | [`bangumi::EPISODES_LIST`](../src/api/endpoints.rs#L80) | GET Query | Public | season_id |  | Envelope | [`bangumi::info::BangumiSectionResult`](../src/api/typed/bindings.rs#L116) · `bangumi` | [bangumi.info.season_section](../tests/contracts/bangumi/info/season-section/contract.json) | bangumi.info.episodes_list |
 | [`bangumi::FOLLOW_ADD`](../src/api/endpoints.rs#L81) | POST Form | Action · 登录 · CSRF(Body) |  | season_id | Envelope | [`bangumi::follow::BangumiFollowResult`](../src/api/typed/bindings.rs#L118) · `bangumi` |  | bangumi.operate.follow_add |
 | [`bangumi::FOLLOW_DEL`](../src/api/endpoints.rs#L82) | POST Form | Action · 登录 · CSRF(Body) |  | season_id | Envelope | [`bangumi::follow::BangumiFollowResult`](../src/api/typed/bindings.rs#L120) · `bangumi` |  | bangumi.operate.follow_del |
@@ -172,7 +172,7 @@
 | [`creative_center::DATA_UP_ARTICLE_GRAPH`](../src/api/endpoints.rs#L142) | GET Query | Private · 登录 | type |  | Envelope | [`Option<Vec<creativecenter::statistics_data::ArticleTrendItem>>`](../src/api/typed/bindings.rs#L198) · `creativecenter` | [creativecenter.statistics.article_trend](../tests/contracts/creativecenter/statistics/article-trend/contract.json) | creative_center.data-up.article.graph |
 | [`creative_center::DATA_UP_ARTICLE_OVERVIEW`](../src/api/endpoints.rs#L143) | GET Query | Private · 登录 |  |  | Envelope | [`creativecenter::statistics_data::UpArticleStatData`](../src/api/typed/bindings.rs#L200) · `creativecenter` | [creativecenter.statistics.article_stat](../tests/contracts/creativecenter/statistics/article-stat/contract.json) | creative_center.data-up.article.overview |
 | [`creative_center::DATA_UP_ARTICLE_RANK`](../src/api/endpoints.rs#L144) | GET Query | Private · 登录 | type |  | Envelope | [`Option<Vec<creative_center::ArticleRank>>`](../src/api/typed/bindings.rs#L201) |  | creative_center.data-up.article.rank |
-| [`creative_center::DATA_UP_ARTICLE_SOURCE`](../src/api/endpoints.rs#L145) | GET Query | Private · 登录 |  |  | Envelope | [`creative_center::ArticleSources`](../src/api/typed/bindings.rs#L202) |  | creative_center.data-up.article.source |
+| [`creative_center::DATA_UP_ARTICLE_SOURCE`](../src/api/endpoints.rs#L145) · [未通过 · HTTP 404](verification.md) | GET Query | Private · 登录 |  |  | Envelope | [`creative_center::ArticleSources`](../src/api/typed/bindings.rs#L202) |  | creative_center.data-up.article.source |
 | [`creative_center::DATA_UP_FAN_GRAPH`](../src/api/endpoints.rs#L146) | GET Query | Private · 登录 | period, type |  | Envelope | [`creative_center::Trend`](../src/api/typed/bindings.rs#L203) |  | creative_center.data-up.fan.graph |
 | [`creative_center::DATA_UP_FAN_OVERVIEW`](../src/api/endpoints.rs#L147) | GET Query | Private · 登录 | period |  | Envelope | [`creative_center::Fans`](../src/api/typed/bindings.rs#L204) |  | creative_center.data-up.fan.overview |
 | [`creative_center::DATA_UP_VIDEO_PLAYANALYSIS`](../src/api/endpoints.rs#L148) | GET Query | Private · 登录 | copyright |  | Envelope | [`creative_center::Playback`](../src/api/typed/bindings.rs#L205) |  | creative_center.data-up.video.playanalysis |
@@ -208,10 +208,10 @@
 | [`dynamic::DETAIL`](../src/api/endpoints.rs#L172) | GET Query | Public · Wbi | timezone_offset, id, features, x-bili-device-req-json, x-bili-web-req-json |  | Envelope | [`dynamic::detail::DynamicDetailData`](../src/api/typed/bindings.rs#L236) · `dynamic` | [dynamic.detail](../tests/contracts/dynamic/detail/detail/contract.json) | dynamic.info.detail |
 | [`dynamic::DYNAMIC_PAGE_INFO`](../src/api/endpoints.rs#L173) | GET Query | Private · 登录 | timezone_offset, type, page, features, offset, host_mid |  | Envelope | [`dynamic::all::DynamicAllData`](../src/api/typed/bindings.rs#L238) · `dynamic` | [dynamic.feed_all](../tests/contracts/dynamic/feed/all/contract.json) | dynamic.info.dynamic_page_info |
 | [`dynamic::DYNAMIC_PAGE_UPS_INFO`](../src/api/endpoints.rs#L174) | GET Query | Private · 登录 |  |  | Envelope | [`dynamic::get_dynamic_detail::RecentUpData`](../src/api/typed/bindings.rs#L240) · `dynamic` | [dynamic.recent_up](../tests/contracts/dynamic/content/recent-up/contract.json) | dynamic.info.dynamic_page_UPs_info |
-| [`dynamic::GET_REPOST`](../src/api/endpoints.rs#L175) | GET Query | Public | dynamic_id, offset |  | Envelope | [`dynamic::basic_info::RepostDetailResponseData`](../src/api/typed/bindings.rs#L242) · `dynamic` |  | dynamic.info.repost |
+| [`dynamic::GET_REPOST`](../src/api/endpoints.rs#L175) · [未通过 · HTTP 404](verification.md) | GET Query | Public | dynamic_id, offset |  | Envelope | [`dynamic::basic_info::RepostDetailResponseData`](../src/api/typed/bindings.rs#L242) · `dynamic` |  | dynamic.info.repost |
 | [`dynamic::HOT_DYNAMICS`](../src/api/endpoints.rs#L176) | GET Query | Public | page |  | Envelope | [`dynamic::all::DynamicAllData`](../src/api/typed/bindings.rs#L244) · `dynamic` |  | dynamic.info.hot_dynamics |
 | [`dynamic::LIKE`](../src/api/endpoints.rs#L177) | POST Form | Action · 登录 · CSRF(Body) |  | dynamic_id, up, uid | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L245) |  | dynamic.operate.like |
-| [`dynamic::LIKES`](../src/api/endpoints.rs#L178) | GET Query | Public | dynamic_id, pn, ps |  | Envelope | [`dynamic::basic_info::SpecItemLikesResponseData`](../src/api/typed/bindings.rs#L247) · `dynamic` |  | dynamic.info.likes |
+| [`dynamic::LIKES`](../src/api/endpoints.rs#L178) · [未通过 · HTTP 404](verification.md) | GET Query | Public | dynamic_id, pn, ps |  | Envelope | [`dynamic::basic_info::SpecItemLikesResponseData`](../src/api/typed/bindings.rs#L247) · `dynamic` |  | dynamic.info.likes |
 | [`dynamic::LOTTERY`](../src/api/endpoints.rs#L179) | GET Query | Private · 登录 | business_id, business_type, web_location |  | Envelope | [`dynamic::detail::DynamicLotteryData`](../src/api/typed/bindings.rs#L249) · `dynamic` | [dynamic.lottery_notice](../tests/contracts/dynamic/lottery-notice-read/lottery-notice/contract.json) | dynamic.info.lottery |
 | [`dynamic::REACTION`](../src/api/endpoints.rs#L180) | GET Query | Public | web_location, id, offset |  | Envelope | [`dynamic::detail::DynamicReactionData`](../src/api/typed/bindings.rs#L251) · `dynamic` | [dynamic.detail_reaction](../tests/contracts/dynamic/detail/reactions/contract.json) | dynamic.info.reaction |
 | [`dynamic::REPOST`](../src/api/endpoints.rs#L181) | POST Form | Action · 登录 · CSRF(Body) |  | dynamic_id, content, extension | Envelope | [`dynamic::publish::CreateDynamicData`](../src/api/typed/bindings.rs#L253) · `dynamic` |  | dynamic.operate.repost |
@@ -260,11 +260,11 @@
 
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`game::COMMENT`](../src/api/endpoints.rs#L218) | GET Query | Public | game_base_id |  | Envelope | [`Vec<game::GameComment>`](../src/api/typed/bindings.rs#L300) |  | game.info.comment |
+| [`game::COMMENT`](../src/api/endpoints.rs#L218) · [未通过 · API -1203](verification.md) | GET Query | Public | game_base_id |  | Envelope | [`Vec<game::GameComment>`](../src/api/typed/bindings.rs#L300) |  | game.info.comment |
 | [`game::DETAIL`](../src/api/endpoints.rs#L219) | GET Query | Public | game_base_id |  | Envelope | [`game::GameDetail`](../src/api/typed/bindings.rs#L301) |  | game.info.detail |
 | [`game::INFO`](../src/api/endpoints.rs#L220) | GET Query | Public | game_base_id |  | Envelope | [`game::GameInfo`](../src/api/typed/bindings.rs#L302) |  | game.info.info |
 | [`game::RANK`](../src/api/endpoints.rs#L221) | GET Query | Public | ranking_type, page_num, page_size |  | Envelope | [`game::Ranking`](../src/api/typed/bindings.rs#L303) |  | game.info.rank |
-| [`game::SCORE`](../src/api/endpoints.rs#L222) | GET Query | Public | game_base_id |  | Envelope | [`game::Score`](../src/api/typed/bindings.rs#L304) |  | game.info.score |
+| [`game::SCORE`](../src/api/endpoints.rs#L222) · [未通过 · API -1203](verification.md) | GET Query | Public | game_base_id |  | Envelope | [`game::Score`](../src/api/typed/bindings.rs#L304) |  | game.info.score |
 | [`game::START_TEST`](../src/api/endpoints.rs#L223) | GET Query | Public | x-fix-page-num, page_num, page_size |  | Envelope | [`Vec<game::RankedGame>`](../src/api/typed/bindings.rs#L305) |  | game.info.start_test |
 | [`game::UP`](../src/api/endpoints.rs#L224) | GET Query | Public | game_base_id |  | Envelope | [`game::OfficialAccount`](../src/api/typed/bindings.rs#L306) |  | game.info.UP |
 | [`game::VIDEOS`](../src/api/endpoints.rs#L225) | GET Query | Public | game_base_id |  | Envelope | [`game::GameVideos`](../src/api/typed/bindings.rs#L307) |  | game.info.videos |
@@ -355,7 +355,7 @@
 
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`live_area::LIST`](../src/api/endpoints.rs#L295) | GET Query | Public · Wbi | platform, parent_area_id, area_id, page, sort_type |  | Envelope | [`live_area::Rooms`](../src/api/typed/bindings.rs#L390) |  | live-area.info.list |
+| [`live_area::LIST`](../src/api/endpoints.rs#L295) · [未通过 · API -352](verification.md) | GET Query | Public · Wbi | platform, parent_area_id, area_id, page, sort_type |  | Envelope | [`live_area::Rooms`](../src/api/typed/bindings.rs#L390) |  | live-area.info.list |
 
 ## login
 
@@ -385,13 +385,13 @@
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`manga::ADD_FAVORITE`](../src/api/endpoints.rs#L317) | POST Json | Action · 登录 · CSRF(Body) | device, platform, nov | comic_ids | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L416) |  | manga.operate.add_favorite |
 | [`manga::DEL_FAVORITE`](../src/api/endpoints.rs#L318) | POST Json | Action · 登录 · CSRF(Body) | device, platform, nov | comic_ids | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L417) |  | manga.operate.del_favorite |
-| [`manga::DETAIL`](../src/api/endpoints.rs#L319) | POST Json | Public | device, platform, nov | comic_id | Envelope | [`manga::Comic`](../src/api/typed/bindings.rs#L418) |  | manga.info.detail |
-| [`manga::EPISODE_IMAGES`](../src/api/endpoints.rs#L320) | POST Json | Public | device, platform, nov | ep_id | Envelope | [`manga::download::ImageIndexData`](../src/api/typed/bindings.rs#L420) · `manga` |  | manga.info.episode_images |
+| [`manga::DETAIL`](../src/api/endpoints.rs#L319) · [未通过 · API 99](verification.md) | POST Json | Public | device, platform, nov | comic_id | Envelope | [`manga::Comic`](../src/api/typed/bindings.rs#L418) |  | manga.info.detail |
+| [`manga::EPISODE_IMAGES`](../src/api/endpoints.rs#L320) · [未通过 · API 99](verification.md) | POST Json | Public | device, platform, nov | ep_id | Envelope | [`manga::download::ImageIndexData`](../src/api/typed/bindings.rs#L420) · `manga` |  | manga.info.episode_images |
 | [`manga::EPISODE_INFO`](../src/api/endpoints.rs#L321) | POST Json | Public | device, platform, nov | id | Envelope | [`manga::Episode`](../src/api/typed/bindings.rs#L421) |  | manga.info.episode_info |
 | [`manga::FOLLOWED_MANGA`](../src/api/endpoints.rs#L322) | POST Json | Private · 登录 | device, platform, nov | page_num, page_size, order, wait_free | Envelope | [`Vec<manga::Subscription>`](../src/api/typed/bindings.rs#L422) |  | manga.info.followed_manga |
 | [`manga::HOME_RECOMMEND`](../src/api/endpoints.rs#L323) | POST Json | Public | device, platform, nov | seed, page_num | Envelope | [`manga::Recommendations`](../src/api/typed/bindings.rs#L423) |  | manga.info.home_recommend |
 | [`manga::IMAGE_TOKEN`](../src/api/endpoints.rs#L324) | POST Json | Action | device, platform, nov | urls, m1 | Envelope | [`Vec<manga::download::ImageToken>`](../src/api/typed/bindings.rs#L425) · `manga` |  | manga.info.image_token |
-| [`manga::INDEX`](../src/api/endpoints.rs#L325) | POST Json | Public | device, platform, nov | area_id, style_id, is_finish, order, page_num, page_size, is_free | Envelope | [`Vec<manga::ComicSummary>`](../src/api/typed/bindings.rs#L426) |  | manga.info.index |
+| [`manga::INDEX`](../src/api/endpoints.rs#L325) · [未通过 · API 99](verification.md) | POST Json | Public | device, platform, nov | area_id, style_id, is_finish, order, page_num, page_size, is_free | Envelope | [`Vec<manga::ComicSummary>`](../src/api/typed/bindings.rs#L426) |  | manga.info.index |
 | [`manga::INDEX_PARAMS`](../src/api/endpoints.rs#L326) | POST Json | Public |  | device, platform, nov | Envelope | [`manga::Filters`](../src/api/typed/bindings.rs#L427) |  | manga.info.index_params |
 | [`manga::UPDATE`](../src/api/endpoints.rs#L327) | POST Json | Public | device, platform, nov | date, page_num, page_size | Envelope | [`manga::Updates`](../src/api/typed/bindings.rs#L428) |  | manga.info.update |
 
@@ -447,7 +447,7 @@
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`search::APP_HOT_SEARCH_KEYWORDS`](../src/api/endpoints.rs#L365) | GET Query | Public | limit |  | Envelope | [`search::Trending`](../src/api/typed/bindings.rs#L476) |  | search.search.app_hot_search_keywords |
-| [`search::CHANNEL`](../src/api/endpoints.rs#L366) | GET Query | Public | page, page_size, keyword |  | Envelope | [`search::Channels`](../src/api/typed/bindings.rs#L477) |  | search.search.channel |
+| [`search::CHANNEL`](../src/api/endpoints.rs#L366) · [未通过 · HTTP 404](verification.md) | GET Query | Public | page, page_size, keyword |  | Envelope | [`search::Channels`](../src/api/typed/bindings.rs#L477) |  | search.search.channel |
 | [`search::CHEESE`](../src/api/endpoints.rs#L367) | GET Query | Public | page, page_size, word, sort_type |  | Envelope | [`search::Courses`](../src/api/typed/bindings.rs#L478) |  | search.search.cheese |
 | [`search::DEFAULT_SEARCH_KEYWORD`](../src/api/endpoints.rs#L368) | GET Query | Public |  |  | Envelope | [`search::hot::DefaultSearchData`](../src/api/typed/bindings.rs#L480) · `search` | [search.default](../tests/contracts/search/read/default/contract.json) | search.search.default_search_keyword |
 | [`search::GAME`](../src/api/endpoints.rs#L369) | GET Query | Public | keyword |  | Envelope | [`Vec<search::Game>`](../src/api/typed/bindings.rs#L481) |  | search.search.game |
@@ -524,11 +524,11 @@
 | [`user::CHANNEL_VIDEO_SERIES`](../src/api/endpoints.rs#L425) | GET Query | Public | mid, series_id, pn, ps |  | Envelope | [`video::collection::GetSeriesArchivesData`](../src/api/typed/bindings.rs#L554) · `video` | [video.collection.series_archives](../tests/contracts/video/collection-read/series-archives/contract.json) | user.info.channel_video_series |
 | [`user::CREATE_SUBSCRIBE_GROUP`](../src/api/endpoints.rs#L426) | POST Form | Action · 登录 · CSRF(Body) |  | tag | Envelope | [`user::relation::CreateTagResponseData`](../src/api/typed/bindings.rs#L556) · `user` |  | user.operate.create_subscribe_group |
 | [`user::DEL_SUBSCRIBE_GROUP`](../src/api/endpoints.rs#L427) | POST Form | Action · 登录 · CSRF(Body) |  | tagid | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L557) |  | user.operate.del_subscribe_group |
-| [`user::DYNAMIC`](../src/api/endpoints.rs#L428) | GET Query | Public | host_uid, offset_dynamic_id, need_top |  | Envelope | [`user::LegacyFeed`](../src/api/typed/bindings.rs#L558) |  | user.info.dynamic |
+| [`user::DYNAMIC`](../src/api/endpoints.rs#L428) · [未通过 · HTTP 404](verification.md) | GET Query | Public | host_uid, offset_dynamic_id, need_top |  | Envelope | [`user::LegacyFeed`](../src/api/typed/bindings.rs#L558) |  | user.info.dynamic |
 | [`user::DYNAMIC_NEW`](../src/api/endpoints.rs#L429) | GET Query | Public · Wbi | host_mid, offset, timezone_offset, features, x-bili-device-req-json, x-bili-web-req-json |  | Envelope | [`dynamic::all::DynamicAllData`](../src/api/typed/bindings.rs#L560) · `dynamic` |  | user.info.dynamic_new |
 | [`user::EDIT_MY_INFO`](../src/api/endpoints.rs#L430) | POST Form | Action · 登录 · CSRF(Body) |  | birthday, sex, uname, usersign | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L561) |  | user.info.edit_my_info |
 | [`user::ELEC_USER_MONTHLY`](../src/api/endpoints.rs#L431) | GET Query | Private · 登录 | up_mid |  | Envelope | [`electric::charge_list::ChargeMonthUpData`](../src/api/typed/bindings.rs#L563) · `electric` | [electric.month_up_list](../tests/contracts/electric/public-read/month-up-list/contract.json) | user.info.elec_user_monthly |
-| [`user::EVENTS`](../src/api/endpoints.rs#L432) | GET Query | Private · 登录 | ts |  | Envelope | [`user::Events`](../src/api/typed/bindings.rs#L564) |  | user.info.events |
+| [`user::EVENTS`](../src/api/endpoints.rs#L432) · [未通过 · HTTP 404](verification.md) | GET Query | Private · 登录 | ts |  | Envelope | [`user::Events`](../src/api/typed/bindings.rs#L564) |  | user.info.events |
 | [`user::EXP_LOG`](../src/api/endpoints.rs#L433) | GET Query | Private · 登录 |  |  | Envelope | [`user::ExperienceLog`](../src/api/typed/bindings.rs#L565) |  | user.info.exp_log |
 | [`user::FOLLOWERS`](../src/api/endpoints.rs#L434) | GET Query | Private · 登录 | vmid, ps, pn, order |  | Envelope | [`user::model::UserFollowers`](../src/api/typed/bindings.rs#L567) · `user` |  | user.info.followers |
 | [`user::FOLLOWINGS`](../src/api/endpoints.rs#L435) | GET Query | Private · 登录 | vmid, ps, pn, order, order_type |  | Envelope | [`user::model::UserFollowings`](../src/api/typed/bindings.rs#L569) · `user` | [user.followings](../tests/contracts/user/relation-read/followings/contract.json) | user.info.followings、user.info.all_followings2 |
@@ -564,7 +564,7 @@
 | [`user::SPACE_NOTICE`](../src/api/endpoints.rs#L465) | GET Query | Public | mid |  | Envelope | [`user::model::UserSpaceNotice`](../src/api/typed/bindings.rs#L610) · `user` | [user.space_notice](../tests/contracts/user/public-read/space-notice/contract.json) | user.info.space_notice |
 | [`user::TOP_FOLLOWERS`](../src/api/endpoints.rs#L466) | GET Query | Private · 登录 | t |  | Envelope | [`user::FanRanking`](../src/api/typed/bindings.rs#L611) |  | user.info.top_followers |
 | [`user::UPLIKEIMG`](../src/api/endpoints.rs#L467) | GET Query | Private · 登录 | aid, vmid |  | Envelope | [`user::LikeImage`](../src/api/typed/bindings.rs#L612) |  | user.info.uplikeimg |
-| [`user::UPOWER_QA_DETAIL`](../src/api/endpoints.rs#L468) | GET Query | Private · 登录 | qa_id, t |  | Envelope | [`user::Question`](../src/api/typed/bindings.rs#L613) |  | user.info.upower_qa_detail |
+| [`user::UPOWER_QA_DETAIL`](../src/api/endpoints.rs#L468) · [缺前提](verification.md) | GET Query | Private · 登录 | qa_id, t |  | Envelope | [`user::Question`](../src/api/typed/bindings.rs#L613) |  | user.info.upower_qa_detail |
 | [`user::UPOWER_QA_LIST`](../src/api/endpoints.rs#L469) | GET Query | Private · 登录 | up_mid, anchor, privilege_type, fans_filter, up_filter, ps, t |  | Envelope | [`user::Questions`](../src/api/typed/bindings.rs#L614) |  | user.info.upower_qa_list |
 | [`user::UPSTAT`](../src/api/endpoints.rs#L470) | GET Query | Public | mid |  | Envelope | [`user::model::UserUpStat`](../src/api/typed/bindings.rs#L616) · `user` | [user.up_stat](../tests/contracts/user/public-read/up-stat/contract.json) | user.info.upstat |
 | [`user::USER_MEDAL`](../src/api/endpoints.rs#L471) | GET Query | Private · 登录 | target_id |  | Envelope | [`user::model::UserMedalWall`](../src/api/typed/bindings.rs#L618) · `user` | [user.medal_wall](../tests/contracts/user/public-read/medal-wall/contract.json) | user.info.user_medal |
@@ -602,7 +602,7 @@
 | [`video::LIKE`](../src/api/endpoints.rs#L500) | POST Form | Action · 登录 · CSRF(Body) |  | aid, bvid, like | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L661) |  | video.operate.like |
 | [`video::ONLINE`](../src/api/endpoints.rs#L501) | GET Query | Public | aid, bvid, cid |  | Envelope | [`video::online::OnlineTotalResponseData`](../src/api/typed/bindings.rs#L663) · `video` | [video.online_total](../tests/contracts/video/player-read/online-total/contract.json) | video.info.online |
 | [`video::PAGES`](../src/api/endpoints.rs#L502) | GET Query | Public | aid, bvid |  | Envelope | [`Vec<video::model::VideoPage>`](../src/api/typed/bindings.rs#L665) · `video` | [video.pagelist](../tests/contracts/video/info-read/pagelist/contract.json) | video.info.pages |
-| [`video::PBP`](../src/api/endpoints.rs#L503) | GET Query | Public | cid, bvid, aid |  | Document | [`video::Highlights`](../src/api/typed/bindings.rs#L666) |  | video.info.pbp |
+| [`video::PBP`](../src/api/endpoints.rs#L503) · [未通过 · HTTP 404](verification.md) | GET Query | Public | cid, bvid, aid |  | Document | [`video::Highlights`](../src/api/typed/bindings.rs#L666) |  | video.info.pbp |
 | [`video::PLAYURL`](../src/api/endpoints.rs#L504) | GET Query | Public | avid, cid, qn, otype, fnval, platform |  | Envelope | [`video::videostream_url::PlayUrlResponseData`](../src/api/typed/bindings.rs#L668) · `video` | [video.play_url](../tests/contracts/video/playurl/play-url/contract.json) | video.info.playurl |
 | [`video::PRIVATE_NOTES`](../src/api/endpoints.rs#L505) | GET Query | Private · 登录 | oid, oid_type |  | Envelope | [`note::list::NoteListArchiveData`](../src/api/typed/bindings.rs#L670) · `note` | [note.archive_list](../tests/contracts/note/read/archive-list/contract.json) | video.info.private_notes |
 | [`video::PUBLIC_NOTES`](../src/api/endpoints.rs#L506) | GET Query | Private · 登录 | oid, oid_type, pn, ps |  | Envelope | [`note::list::PublicNoteListArchiveData`](../src/api/typed/bindings.rs#L672) · `note` | [note.public_archive_list](../tests/contracts/note/read/public-archive-list/contract.json) | video.info.public_notes |
@@ -611,22 +611,22 @@
 | [`video::REPORT_HISTORY`](../src/api/endpoints.rs#L509) | POST Form | Action · 登录 · CSRF(Body) |  | aid, cid, progress, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L676) |  | video.operate.report_history |
 | [`video::REPORT_START_WATCHING`](../src/api/endpoints.rs#L510) | POST Form | Action · 登录 · CSRF(Body) |  | aid, cid, mid, part, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L677) |  | video.operate.report_start_watching |
 | [`video::SHARE`](../src/api/endpoints.rs#L511) | POST Form | Action · 登录 · CSRF(Body) |  | aid, bvid, csrf | Envelope | [`u64`](../src/api/typed/bindings.rs#L678) |  | video.operate.share |
-| [`video::STAT`](../src/api/endpoints.rs#L512) | GET Query | Public | aid, bvid |  | Envelope | [`video::model::VideoStat`](../src/api/typed/bindings.rs#L680) · `video` |  | video.info.stat |
+| [`video::STAT`](../src/api/endpoints.rs#L512) · [未通过 · HTTP 404](verification.md) | GET Query | Public | aid, bvid |  | Envelope | [`video::model::VideoStat`](../src/api/typed/bindings.rs#L680) · `video` |  | video.info.stat |
 | [`video::SUBMIT_SUBTITLE`](../src/api/endpoints.rs#L513) | POST Form | Action · 登录 · CSRF(Body) |  | type, oid, lan, data, submit, sign, bvid | Envelope | [`video::Subtitle`](../src/api/typed/bindings.rs#L681) |  | video.operate.submit_subtitle |
 | [`video::SUBSCRIBE_TAG`](../src/api/endpoints.rs#L514) | POST Form | Action · 登录 · CSRF(Body) |  | tag_id | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L682) |  | video.operate.subscribe_tag |
 | [`video::TAGS`](../src/api/endpoints.rs#L515) | GET Query | Public | aid, bvid |  | Envelope | [`Vec<video::tags::VideoTag>`](../src/api/typed/bindings.rs#L684) · `video` | [video.tags](../tests/contracts/video/player-read/tags/contract.json) | video.info.tags |
 | [`video::UNSUBSCRIBE_TAG`](../src/api/endpoints.rs#L516) | POST Form | Action · 登录 · CSRF(Body) |  | tag_id | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L685) |  | video.operate.unsubscribe_tag |
 | [`video::VIDEO_ONLINE_BROADCAST_SERVERS`](../src/api/endpoints.rs#L517) | GET Query | Public |  |  | Envelope | [`video::Broadcast`](../src/api/typed/bindings.rs#L686) |  | video.info.video_online_broadcast_servers |
 | [`video::VIDEO_SNAPSHOT`](../src/api/endpoints.rs#L518) | GET Query | Public | aid, bvid, cid, index |  | Envelope | [`video::VideoSnapshot`](../src/api/typed/bindings.rs#L688) · `video` |  | video.info.video_snapshot |
-| [`video::VIDEO_SNAPSHOT_PVIDEO`](../src/api/endpoints.rs#L519) | GET Query | Public | aid |  | Envelope | [`video::VideoSnapshot`](../src/api/typed/bindings.rs#L690) · `video` |  | video.info.video_snapshot_pvideo |
+| [`video::VIDEO_SNAPSHOT_PVIDEO`](../src/api/endpoints.rs#L519) · [未通过 · HTTP 404](verification.md) | GET Query | Public | aid |  | Envelope | [`video::VideoSnapshot`](../src/api/typed/bindings.rs#L690) · `video` |  | video.info.video_snapshot_pvideo |
 | [`video::YJSL`](../src/api/endpoints.rs#L520) | POST Form | Spending · 登录 · CSRF(Body) |  | aid, bvid | Envelope | [`video::Triple`](../src/api/typed/bindings.rs#L691) |  | video.operate.yjsl |
 
 ## video_tag
 
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| [`video_tag::GET_HISTORY_LIST`](../src/api/endpoints.rs#L523) | GET Query | Public | topic_id, offset_dynamic_id |  | Envelope | [`video_tag::Feed`](../src/api/typed/bindings.rs#L694) |  | video_tag.info.get_history_list |
-| [`video_tag::GET_LIST`](../src/api/endpoints.rs#L524) | GET Query | Public | topic_id |  | Envelope | [`video_tag::Feed`](../src/api/typed/bindings.rs#L695) |  | video_tag.info.get_list |
+| [`video_tag::GET_HISTORY_LIST`](../src/api/endpoints.rs#L523) · [未通过 · HTTP 404](verification.md) | GET Query | Public | topic_id, offset_dynamic_id |  | Envelope | [`video_tag::Feed`](../src/api/typed/bindings.rs#L694) |  | video_tag.info.get_history_list |
+| [`video_tag::GET_LIST`](../src/api/endpoints.rs#L524) · [未通过 · HTTP 404](verification.md) | GET Query | Public | topic_id |  | Envelope | [`video_tag::Feed`](../src/api/typed/bindings.rs#L695) |  | video_tag.info.get_list |
 | [`video_tag::GET_SIMILAR`](../src/api/endpoints.rs#L525) | GET Query | Public | tag_id |  | Envelope | [`Vec<video_tag::Similar>`](../src/api/typed/bindings.rs#L696) |  | video_tag.info.get_similar |
 | [`video_tag::TAG_INFO`](../src/api/endpoints.rs#L526) | GET Query | Public | tag_name, tag_id |  | Envelope | [`video_tag::Tag`](../src/api/typed/bindings.rs#L697) |  | video_tag.info.tag_info |
 
@@ -648,7 +648,7 @@
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`video_zone::GET_HOT_TAGS`](../src/api/endpoints.rs#L539) | GET Query | Public | rid |  | Envelope | [`Vec<video_zone::Tags>`](../src/api/typed/bindings.rs#L716) |  | video_zone.get_hot_tags |
-| [`video_zone::NEW`](../src/api/endpoints.rs#L540) | GET Query | Public | ps, pn, rid |  | Envelope | [`video_ranking::dynamic::RegionArchivesData`](../src/api/typed/bindings.rs#L718) · `video_ranking` | [video_ranking.region_dynamic](../tests/contracts/video_ranking/read/region-dynamic/contract.json) | video_zone.new |
+| [`video_zone::NEW`](../src/api/endpoints.rs#L540) · [未通过 · API -404](verification.md) | GET Query | Public | ps, pn, rid |  | Envelope | [`video_ranking::dynamic::RegionArchivesData`](../src/api/typed/bindings.rs#L718) · `video_ranking` | [video_ranking.region_dynamic](../tests/contracts/video_ranking/read/region-dynamic/contract.json) | video_zone.new |
 | [`video_zone::RANKING_GET_TOP10`](../src/api/endpoints.rs#L541) | GET Query | Public | rid, day |  | Envelope | [`Vec<video_zone::RankEntry>`](../src/api/typed/bindings.rs#L719) |  | video_zone.ranking.get_top10 |
 
 ## vote
@@ -664,12 +664,12 @@
 | 入口 | 请求 | 风险与认证 | 查询字段 | 正文或文件 | 回执 | 返回类型及功能 | 独立契约 | Python 定义名 |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | [`watchroom::CREATE`](../src/api/endpoints.rs#L549) | POST Form | Action · 登录 · CSRF(Body) |  | season_id, episode_id, is_open, platform, csrf | Envelope | [`api::services::RoomReceipt`](../src/api/typed/bindings.rs#L727) |  | watchroom.operate.create |
-| [`watchroom::INFO`](../src/api/endpoints.rs#L550) | GET Query | Private · 登录 | room_id, platform |  | Envelope | [`watchroom::RoomInfo`](../src/api/typed/bindings.rs#L728) |  | watchroom.info.info |
+| [`watchroom::INFO`](../src/api/endpoints.rs#L550) · [缺前提](verification.md) | GET Query | Private · 登录 | room_id, platform |  | Envelope | [`watchroom::RoomInfo`](../src/api/typed/bindings.rs#L728) |  | watchroom.info.info |
 | [`watchroom::JOIN`](../src/api/endpoints.rs#L551) | POST Form | Action · 登录 · CSRF(Body) |  | room_id, platform, csrf, token | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L729) |  | watchroom.operate.join |
 | [`watchroom::KICKOUT`](../src/api/endpoints.rs#L552) | POST Form | Action · 登录 · CSRF(Body) |  | room_id, mid, platform, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L730) |  | watchroom.operate.kickout |
 | [`watchroom::MATCH`](../src/api/endpoints.rs#L553) | POST Form | Action · 登录 · CSRF(Body) |  | fail_fast, season_id, from_type, season_type, platform, csrf | Envelope | [`api::services::RoomReceipt`](../src/api/typed/bindings.rs#L731) |  | watchroom.operate.match |
 | [`watchroom::OPEN`](../src/api/endpoints.rs#L554) | POST Form | Action · 登录 · CSRF(Body) |  | room_id, is_open, platform, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L732) |  | watchroom.operate.open |
 | [`watchroom::PROGRESS`](../src/api/endpoints.rs#L555) | POST Form | Action · 登录 · CSRF(Body) |  | room_id, status, progress, platform, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L733) |  | watchroom.operate.progress |
-| [`watchroom::SEASON`](../src/api/endpoints.rs#L556) | GET Query | Private · 登录 · CSRF(Query) | season_id, ep_id, room_id, platform, csrf |  | Envelope | [`watchroom::Season`](../src/api/typed/bindings.rs#L734) |  | watchroom.info.season |
+| [`watchroom::SEASON`](../src/api/endpoints.rs#L556) · [缺前提](verification.md) | GET Query | Private · 登录 · CSRF(Query) | season_id, ep_id, room_id, platform, csrf |  | Envelope | [`watchroom::Season`](../src/api/typed/bindings.rs#L734) |  | watchroom.info.season |
 | [`watchroom::SEND`](../src/api/endpoints.rs#L557) | POST Form | Action · 登录 · CSRF(Body) |  | room_id, content_type, content, req_id, platform, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L735) |  | watchroom.operate.send |
 | [`watchroom::SET_SEASON`](../src/api/endpoints.rs#L558) | POST Form | Action · 登录 · CSRF(Body) |  | room_id, season_id, episode_id, platform, csrf | Envelope | [`Acknowledged`](../src/api/typed/bindings.rs#L736) |  | watchroom.operate.season |

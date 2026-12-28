@@ -70,8 +70,15 @@ fn requests(all: &[EndpointContract]) -> BTreeSet<(&'static str, &str)> {
 }
 #[tokio::main]
 async fn main() {
-    if run().await.is_err() {
-        eprintln!("STOP 检查参数、工作目录、账号配置和登录状态。已停止，未保存响应。");
+    if let Err(error) = run().await {
+        if error
+            .downcast_ref::<BpiError>()
+            .is_some_and(BpiError::is_request_limited)
+        {
+            eprintln!("STOP 平台限制了本轮查询，已停止。请稍后再查，未自动重试。");
+        } else {
+            eprintln!("STOP 检查参数、工作目录、账号配置和登录状态。已停止，未保存响应。");
+        }
         std::process::exit(2)
     }
 }
@@ -173,10 +180,7 @@ async fn run() -> Result<(), Box<dyn std::error::Error>> {
     if matches!(scope, "extended" | "all") {
         scan.extended(&client, &state, &extra, samples).await?;
     }
-    println!(
-        "DONE ok={} failed={} skip={}",
-        scan.ok, scan.failed, scan.skipped
-    );
+    scan.summary("DONE");
     if scan.failed > 0 {
         std::process::exit(1)
     }
