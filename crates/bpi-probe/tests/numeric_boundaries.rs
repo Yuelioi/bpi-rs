@@ -68,6 +68,10 @@ fn boundaries(model: &str, path: &str, value: &Value) -> &'static [i64] {
     match leaf {
         "aid" | "mid" | "cid" | "uid" | "oid" | "rpid" => &[WIDE],
         "last_play_cid" | "last_play_time" => &[-1000, 0, WIDE],
+        "watchedHistory" if matches!(model, "CourseInfo" | "CourseEpList") => &[-1, 0, WIDE],
+        "last_time" if model == "CourseInfo" && path == "$.data.user_status.progress.last_time" => {
+            &[-1, 0, WIDE]
+        }
         "pid" if path.ends_with(".pendant.pid") => &[-1, 0, WIDE],
         "vt" if path.ends_with(".stat.vt")
             || path.ends_with(".seasonStat.vt")
@@ -246,6 +250,9 @@ fn numeric_boundaries_use_registered_decoders() -> Result<(), Box<dyn std::error
         ("RankingListData", "$.data.list[].stat.vt"),
         ("CardData", "$.data.av*.stat.vt"),
         ("CourseInfo", "$.data.up_info.pendant.pid"),
+        ("CourseInfo", "$.data.episodes[].watchedHistory"),
+        ("CourseInfo", "$.data.user_status.progress.last_time"),
+        ("CourseEpList", "$.data.items[].watchedHistory"),
         ("SeasonListData", "$.data.seasons[].seasonStat.vt"),
         ("HistoryListData", "$.data.list[].total"),
         ("PlayerInfoResponseData", "$.data.last_play_cid"),

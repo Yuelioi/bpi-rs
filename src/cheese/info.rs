@@ -91,8 +91,9 @@ pub struct CourseEpisode {
     pub status: i32,       // 1 可看、2 不可看
     pub title: String,     // 分集标题
     pub watched: bool,     // 是否观看（需登录 + 正确 Referer）
-    #[serde(rename = "watchedHistory")] // 文档里为驼峰
-    pub watched_history: u64,
+    /// 分集观看进度，保留负数标记。
+    #[serde(rename = "watchedHistory")]
+    pub watched_history: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,7 +181,8 @@ pub struct CourseUserStatus {
 pub struct CourseProgress {
     pub last_ep_id: u64,
     pub last_ep_index: String,
-    pub last_time: u64, // 秒
+    /// 上次观看进度（秒），保留负数标记。
+    pub last_time: i64,
 }
 
 // ==========================

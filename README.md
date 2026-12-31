@@ -369,4 +369,4 @@ Bilibili Web API 并不是官方稳定公开 API，上游接口、字段和错�
 
 私信接入与分页、发送风险说明见 [私信 API](docs/private-message-api.md)。
 
-当前版本 `0.4.0` 的变更见[更新日志](CHANGELOG.md)和[只读复查清单](docs/verification.md)。
+当前源码版本 `0.4.1` 的变更见[更新日志](CHANGELOG.md)和[只读复查清单](docs/verification.md)。

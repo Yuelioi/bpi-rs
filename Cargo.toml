@@ -12,7 +12,7 @@ workspace = true
 
 [package]
 name = "bpi-rs"
-version = "0.4.0"
+version = "0.4.1"
 edition = "2024"
 rust-version = "1.88"
 authors = ["YUELI <yuelioi1210@gmail.com>"]
